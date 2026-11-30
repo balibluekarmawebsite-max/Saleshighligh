@@ -22,6 +22,8 @@ const ACCEPT: Record<QType, string> = {
   IMAGE: "image/png,image/jpeg,image/webp",
 };
 
+const MAX_FILE_BYTES = 8 * 1024 * 1024; // keep in sync with createQrCode's server cap
+
 export function QrCreateForm() {
   const router = useRouter();
   const [type, setType] = useState<QType>("URL");
@@ -34,15 +36,32 @@ export function QrCreateForm() {
   function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+
+    // Client-side guards — the server re-validates, but these give instant
+    // feedback and stop an over-limit upload before it hits the body limit.
+    if (!title.trim()) return setError("A title is required.");
+    if (type === "URL") {
+      if (!url.trim()) return setError("Enter a destination URL.");
+    } else {
+      if (!file) return setError("Choose a file to upload.");
+      if (file.size > MAX_FILE_BYTES) return setError("File is too large (max 8 MB).");
+    }
+
     const fd = new FormData();
     fd.set("type", type);
     fd.set("title", title);
     if (type === "URL") fd.set("targetUrl", url);
     else if (file) fd.set("file", file);
+
     start(async () => {
-      const res = await createQrCode(fd);
-      if (res.ok && res.id) router.push(`/qr/${res.id}`);
-      else setError(res.message ?? "Could not create the QR code.");
+      try {
+        const res = await createQrCode(fd);
+        if (res.ok && res.id) router.push(`/qr/${res.id}`);
+        else setError(res.message ?? "Could not create the QR code.");
+      } catch {
+        // A transport-level failure (e.g. body-size limit) rejects the action.
+        setError("Upload failed — try a smaller file (max 8 MB).");
+      }
     });
   }
 
@@ -112,7 +131,7 @@ export function QrCreateForm() {
             )}
           />
           <span className="text-xs text-muted-foreground">
-            {type === "PDF" ? "PDF up to 10 MB." : "PNG, JPG or WebP up to 10 MB."}
+            {type === "PDF" ? "PDF up to 8 MB." : "PNG, JPG or WebP up to 8 MB."}
           </span>
         </label>
       )}

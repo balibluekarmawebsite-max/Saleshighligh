@@ -18,7 +18,11 @@ export interface QrActionResult {
 
 const PDF_MIME = "application/pdf";
 const IMG_MIME = ["image/png", "image/jpeg", "image/webp"];
-const FILE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+// 8 MB, deliberately under Next's 10 MB server-action body limit so the whole
+// multipart request (file + boundaries + the type/title fields) fits — otherwise
+// Next rejects the request before this handler runs and the friendly size
+// message below becomes unreachable. Matches the influencer-upload precedent.
+const FILE_MAX_BYTES = 8 * 1024 * 1024;
 const EXT: Record<string, string> = {
   "application/pdf": "pdf",
   "image/png": "png",
@@ -77,7 +81,7 @@ export async function createQrCode(formData: FormData): Promise<QrActionResult> 
     if (!okType) {
       return { ok: false, message: type === "PDF" ? "Upload a PDF file." : "Upload a PNG, JPG or WebP image." };
     }
-    if (file.size > FILE_MAX_BYTES) return { ok: false, message: "File is too large (max 10 MB)." };
+    if (file.size > FILE_MAX_BYTES) return { ok: false, message: "File is too large (max 8 MB)." };
     fileData = {
       buf: Buffer.from(await file.arrayBuffer()),
       ext: EXT[file.type] ?? "bin",
