@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Building2, Settings } from "lucide-react";
+import { Building2, Settings } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import {
@@ -41,10 +41,14 @@ export function Sidebar({
   const pathname = usePathname();
   const project = projectForPath(pathname);
   const isGroup = property === "GROUP";
-  const isWeekly = project === "weekly";
   const isQr = project === "qr";
 
-  const base = project === "weekly" ? "weekly" : project === "daily" ? "daily" : "dashboard";
+  const base =
+    project === "weekly"
+      ? "weekly"
+      : project === "daily"
+        ? "daily"
+        : "dashboard";
   const rel = isQr ? null : currentRel(pathname, base);
   const navItems: DashNavItem[] = isQr
     ? QR_NAV
@@ -67,44 +71,42 @@ export function Sidebar({
       {/* Brand header */}
       <div className="flex h-16 items-center gap-3 border-b border-border px-6">
         <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary">
-          <span className="text-sm font-bold tracking-tight text-primary-foreground">BK</span>
+          <span className="text-sm font-bold tracking-tight text-primary-foreground">
+            BK
+          </span>
         </div>
         <div className="leading-tight">
-          <p className="text-sm font-semibold text-foreground">
-            {isWeekly ? "Weekly Reports" : "Blue Karma"}
-          </p>
-          <p className="text-xs text-muted-foreground">{isWeekly ? property : "Reporting"}</p>
+          <p className="text-sm font-semibold text-foreground">Blue Karma</p>
+          <p className="text-xs text-muted-foreground">Reporting</p>
         </div>
       </div>
 
-      {/* Project switcher (hidden only in the focused Weekly editing shell) */}
-      {!isWeekly && (
-        <div className="space-y-1 border-b border-border px-3 py-3">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Projects
-          </p>
-          {PROJECTS.filter((p) => p.key !== "qr" || canQr).map((p) => {
-            const ProjIcon = p.icon;
-            const activeProj = p.key === project;
-            return (
-              <Link
-                key={p.key}
-                href={p.href}
-                aria-current={activeProj ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold transition-colors",
-                  activeProj
-                    ? "bg-accent text-accent-foreground shadow-soft"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground",
-                )}
-              >
-                <ProjIcon className="h-4 w-4 shrink-0" />
-                <span>{p.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
+      {/* Project switcher — shown in every area for consistent navigation */}
+      <div className="space-y-1 border-b border-border px-3 py-3">
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Projects
+        </p>
+        {PROJECTS.filter((p) => p.key !== "qr" || canQr).map((p) => {
+          const ProjIcon = p.icon;
+          const activeProj = p.key === project;
+          return (
+            <Link
+              key={p.key}
+              href={p.href}
+              aria-current={activeProj ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-semibold transition-colors",
+                activeProj
+                  ? "bg-accent text-accent-foreground shadow-soft"
+                  : "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground",
+              )}
+            >
+              <ProjIcon className="h-4 w-4 shrink-0" />
+              <span>{p.label}</span>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* Active project's sections */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -114,7 +116,10 @@ export function Sidebar({
             aria-current="page"
             className="flex items-center gap-3 rounded-md bg-accent px-3 py-2 text-sm font-medium text-accent-foreground"
           >
-            <span className="h-4 w-0.5 rounded-full bg-[hsl(var(--brand-gold))]" aria-hidden />
+            <span
+              className="h-4 w-0.5 rounded-full bg-[hsl(var(--brand-gold))]"
+              aria-hidden
+            />
             <Building2 className="h-4 w-4 shrink-0" />
             <span>Group Overview</span>
           </Link>
@@ -124,14 +129,18 @@ export function Sidebar({
             const active = isQr
               ? item.href === "/qr"
                 ? pathname === "/qr" ||
-                  (pathname.startsWith("/qr/") && !pathname.startsWith("/qr/new"))
+                  (pathname.startsWith("/qr/") &&
+                    !pathname.startsWith("/qr/new"))
                 : pathname === item.href || pathname.startsWith(`${item.href}/`)
               : rel !== null &&
                 (item.href === ""
                   ? rel === ""
                   : rel === item.href ||
                     rel.startsWith(`${item.href}/`) ||
-                    (item.aliases?.some((a) => rel === a || rel.startsWith(`${a}/`)) ?? false));
+                    (item.aliases?.some(
+                      (a) => rel === a || rel.startsWith(`${a}/`),
+                    ) ??
+                      false));
             return (
               <div key={item.href || "overview"}>
                 <Link
@@ -183,44 +192,32 @@ export function Sidebar({
         )}
       </nav>
 
-      {/* Shared admin (or a way back to Sales Highlight in the Weekly shell) + sign out */}
+      {/* Shared admin + sign out */}
       <div className="space-y-1 border-t border-border px-3 py-4">
-        {isWeekly ? (
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-accent-foreground"
-          >
-            <BarChart3 className="h-4 w-4 shrink-0" />
-            <span>Sales Highlight</span>
-          </Link>
-        ) : (
-          <>
-            <p className="flex items-center gap-2 px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <Settings className="h-3.5 w-3.5" /> Admin
-            </p>
-            {ADMIN_NAV.map((item) => {
-              const active = pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.ready ? item.href : "#"}
-                  aria-disabled={!item.ready}
-                  className={cn(
-                    "flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                    active
-                      ? "bg-accent text-accent-foreground"
-                      : item.ready
-                        ? "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground"
-                        : "cursor-not-allowed text-muted-foreground/50",
-                  )}
-                >
-                  <span>{item.label}</span>
-                  {!item.ready && <span className="text-[10px]">soon</span>}
-                </Link>
-              );
-            })}
-          </>
-        )}
+        <p className="flex items-center gap-2 px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <Settings className="h-3.5 w-3.5" /> Admin
+        </p>
+        {ADMIN_NAV.map((item) => {
+          const active = pathname.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.ready ? item.href : "#"}
+              aria-disabled={!item.ready}
+              className={cn(
+                "flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                active
+                  ? "bg-accent text-accent-foreground"
+                  : item.ready
+                    ? "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground"
+                    : "cursor-not-allowed text-muted-foreground/50",
+              )}
+            >
+              <span>{item.label}</span>
+              {!item.ready && <span className="text-[10px]">soon</span>}
+            </Link>
+          );
+        })}
         {userEmail && (
           <div className="mt-2 border-t border-border pt-2">
             <SignOutButton email={userEmail} />
