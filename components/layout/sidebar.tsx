@@ -10,6 +10,7 @@ import {
   DAILY_NAV,
   DASHBOARD_NAV,
   PROJECTS,
+  QR_NAV,
   WEEKLY_NAV,
   dailyHref,
   dashHref,
@@ -30,26 +31,36 @@ export function Sidebar({
   property,
   period,
   userEmail = null,
+  canQr = false,
 }: {
   property: string;
   period: string;
   userEmail?: string | null;
+  canQr?: boolean;
 }) {
   const pathname = usePathname();
   const project = projectForPath(pathname);
   const isGroup = property === "GROUP";
   const isWeekly = project === "weekly";
+  const isQr = project === "qr";
 
   const base = project === "weekly" ? "weekly" : project === "daily" ? "daily" : "dashboard";
-  const rel = currentRel(pathname, base);
-  const navItems: DashNavItem[] =
-    project === "weekly" ? WEEKLY_NAV : project === "daily" ? DAILY_NAV : DASHBOARD_NAV;
-  const hrefFor = (relPath: string) =>
-    project === "weekly"
-      ? weeklyHref(property, period, relPath)
+  const rel = isQr ? null : currentRel(pathname, base);
+  const navItems: DashNavItem[] = isQr
+    ? QR_NAV
+    : project === "weekly"
+      ? WEEKLY_NAV
       : project === "daily"
-        ? dailyHref(property, period, relPath)
-        : dashHref(property, period, relPath);
+        ? DAILY_NAV
+        : DASHBOARD_NAV;
+  const hrefFor = (relPath: string) =>
+    isQr
+      ? relPath // QR_NAV hrefs are absolute
+      : project === "weekly"
+        ? weeklyHref(property, period, relPath)
+        : project === "daily"
+          ? dailyHref(property, period, relPath)
+          : dashHref(property, period, relPath);
 
   return (
     <aside className="glass-bar hidden h-screen w-64 shrink-0 flex-col border-r border-glass-border lg:flex">
@@ -60,19 +71,21 @@ export function Sidebar({
         </div>
         <div className="leading-tight">
           <p className="text-sm font-semibold text-foreground">
-            {isWeekly ? "Weekly Reports" : "Blue Karma"}
+            {isWeekly ? "Weekly Reports" : isQr ? "QR Codes" : "Blue Karma"}
           </p>
-          <p className="text-xs text-muted-foreground">{isWeekly ? property : "Reporting"}</p>
+          <p className="text-xs text-muted-foreground">
+            {isWeekly ? property : isQr ? "Tracked links" : "Reporting"}
+          </p>
         </div>
       </div>
 
-      {/* Project switcher (hidden in the focused Weekly shell) */}
-      {!isWeekly && (
+      {/* Project switcher (hidden in the focused Weekly / QR shells) */}
+      {!isWeekly && !isQr && (
         <div className="space-y-1 border-b border-border px-3 py-3">
           <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Projects
           </p>
-          {PROJECTS.map((p) => {
+          {PROJECTS.filter((p) => p.key !== "qr" || canQr).map((p) => {
             const ProjIcon = p.icon;
             const activeProj = p.key === project;
             return (
@@ -110,13 +123,17 @@ export function Sidebar({
         ) : (
           navItems.map((item) => {
             const Icon = item.icon;
-            const active =
-              rel !== null &&
-              (item.href === ""
-                ? rel === ""
-                : rel === item.href ||
-                  rel.startsWith(`${item.href}/`) ||
-                  (item.aliases?.some((a) => rel === a || rel.startsWith(`${a}/`)) ?? false));
+            const active = isQr
+              ? item.href === "/qr"
+                ? pathname === "/qr" ||
+                  (pathname.startsWith("/qr/") && !pathname.startsWith("/qr/new"))
+                : pathname === item.href || pathname.startsWith(`${item.href}/`)
+              : rel !== null &&
+                (item.href === ""
+                  ? rel === ""
+                  : rel === item.href ||
+                    rel.startsWith(`${item.href}/`) ||
+                    (item.aliases?.some((a) => rel === a || rel.startsWith(`${a}/`)) ?? false));
             return (
               <div key={item.href || "overview"}>
                 <Link
@@ -170,7 +187,7 @@ export function Sidebar({
 
       {/* Shared admin (or a way back to Sales Highlight in the Weekly shell) + sign out */}
       <div className="space-y-1 border-t border-border px-3 py-4">
-        {isWeekly ? (
+        {isWeekly || isQr ? (
           <Link
             href="/dashboard"
             className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-accent-foreground"

@@ -26,7 +26,7 @@ const providers: NonNullable<NextAuthConfig["providers"]> = [
       if (!user || !user.passwordHash) return null;
       const ok = await bcrypt.compare(password, user.passwordHash);
       if (!ok) return null;
-      return { id: user.id, name: user.name, email: user.email, image: user.image, role: user.role, assignedProperties: user.assignedProperties };
+      return { id: user.id, name: user.name, email: user.email, image: user.image, role: user.role, assignedProperties: user.assignedProperties, canManageQr: user.canManageQr };
     },
   }),
 ];

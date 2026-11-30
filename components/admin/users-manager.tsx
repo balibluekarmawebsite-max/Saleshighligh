@@ -14,6 +14,7 @@ interface Row {
   email: string | null;
   role: Role;
   assignedProperties: string[];
+  canManageQr: boolean;
 }
 
 const ROLES: Role[] = ["ADMIN", "EDITOR", "VIEWER"];
@@ -29,6 +30,7 @@ export function UsersManager({ users, properties }: { users: Row[]; properties: 
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("VIEWER");
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
+  const [canQr, setCanQr] = useState(false);
 
   async function api(method: string, body: unknown) {
     setBusy(true);
@@ -48,13 +50,14 @@ export function UsersManager({ users, properties }: { users: Row[]; properties: 
   }
 
   async function create() {
-    const ok = await api("POST", { email, name, password, role, assignedProperties: [...assigned] });
+    const ok = await api("POST", { email, name, password, role, assignedProperties: [...assigned], canManageQr: canQr });
     if (ok) {
       setEmail("");
       setName("");
       setPassword("");
       setRole("VIEWER");
       setAssigned(new Set());
+      setCanQr(false);
     }
   }
 
@@ -68,6 +71,7 @@ export function UsersManager({ users, properties }: { users: Row[]; properties: 
               <th className="px-3 py-2 text-left">User</th>
               <th className="px-3 py-2 text-left">Role</th>
               <th className="px-3 py-2 text-left">Assigned properties (EDITOR)</th>
+              <th className="px-3 py-2 text-left">QR access</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -107,6 +111,10 @@ export function UsersManager({ users, properties }: { users: Row[]; properties: 
             ))}
           </div>
         )}
+        <label className="mt-3 flex items-center gap-1.5 text-sm">
+          <input type="checkbox" checked={canQr} onChange={() => setCanQr((v) => !v)} />
+          Grant QR Codes access
+        </label>
         {error && <p className="mt-3 text-sm text-variance-negative">{error}</p>}
         <Button className="mt-3" size="sm" onClick={create} disabled={busy}>{busy ? "Saving…" : "Create user"}</Button>
       </div>
@@ -123,13 +131,17 @@ function UserRow({
 }: {
   user: Row;
   properties: string[];
-  onSave: (patch: { role: Role; assignedProperties: string[] }) => void;
+  onSave: (patch: { role: Role; assignedProperties: string[]; canManageQr: boolean }) => void;
   onResetPassword: (password: string) => Promise<boolean>;
   busy: boolean;
 }) {
   const [role, setRole] = useState<Role>(user.role);
   const [assigned, setAssigned] = useState<Set<string>>(new Set(user.assignedProperties));
-  const dirty = role !== user.role || [...assigned].sort().join() !== [...user.assignedProperties].sort().join();
+  const [qr, setQr] = useState<boolean>(user.canManageQr);
+  const dirty =
+    role !== user.role ||
+    qr !== user.canManageQr ||
+    [...assigned].sort().join() !== [...user.assignedProperties].sort().join();
 
   const [pw, setPw] = useState("");
   const [pwDone, setPwDone] = useState(false);
@@ -168,8 +180,19 @@ function UserRow({
         )}
       </td>
       <td className="px-3 py-2">
+        <label className="flex items-center gap-1.5 text-xs">
+          <input
+            type="checkbox"
+            checked={role === "ADMIN" ? true : qr}
+            disabled={role === "ADMIN"}
+            onChange={() => setQr((v) => !v)}
+          />
+          {role === "ADMIN" ? <span className="text-muted-foreground">always</span> : "Allow"}
+        </label>
+      </td>
+      <td className="px-3 py-2">
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
-          <Button size="sm" variant="outline" className={cn(!dirty && "opacity-50")} disabled={!dirty || busy} onClick={() => onSave({ role, assignedProperties: [...assigned] })}>
+          <Button size="sm" variant="outline" className={cn(!dirty && "opacity-50")} disabled={!dirty || busy} onClick={() => onSave({ role, assignedProperties: [...assigned], canManageQr: qr })}>
             Save
           </Button>
           <div className="flex items-center gap-1.5">

@@ -11,6 +11,8 @@ import {
   LineChart,
   ListChecks,
   Megaphone,
+  Plus,
+  QrCode,
   Settings,
   Share2,
   Table2,
@@ -21,7 +23,7 @@ import {
 } from "lucide-react";
 
 /** The top-level projects in the app. Each has its own section menu. */
-export type ProjectKey = "sales" | "weekly" | "daily";
+export type ProjectKey = "sales" | "weekly" | "daily" | "qr";
 
 export interface ProjectDef {
   key: ProjectKey;
@@ -35,12 +37,14 @@ export const PROJECTS: ProjectDef[] = [
   { key: "sales", label: "Sales Highlight", href: "/dashboard", icon: BarChart3 },
   { key: "weekly", label: "Weekly Reports", href: "/weekly", icon: CalendarRange },
   { key: "daily", label: "Daily Report", href: "/daily", icon: CalendarClock },
+  { key: "qr", label: "QR Codes", href: "/qr", icon: QrCode },
 ];
 
 /** Which project a pathname belongs to (defaults to sales). */
 export function projectForPath(pathname: string): ProjectKey {
   if (pathname.startsWith("/weekly")) return "weekly";
   if (pathname.startsWith("/daily")) return "daily";
+  if (pathname.startsWith("/qr")) return "qr";
   return "sales";
 }
 
@@ -94,6 +98,13 @@ export const WEEKLY_NAV: DashNavItem[] = [
 export const DAILY_NAV: DashNavItem[] = [
   { label: "Occupancy Pick-Up", href: "pickup", icon: TrendingUp },
   { label: "Raw Data (VHP)", href: "raw", icon: Table2 },
+];
+
+// ─── QR Codes (flat area; hrefs are ABSOLUTE, not property/period scoped) ─────
+
+export const QR_NAV: DashNavItem[] = [
+  { label: "All QR Codes", href: "/qr", icon: QrCode },
+  { label: "Create QR", href: "/qr/new", icon: Plus },
 ];
 
 export interface AdminNavItem {
@@ -164,4 +175,13 @@ export function dailyHref(property: string, month: string, rel: string): string 
 /** Human title for a Daily Report section, given the path relative to the month root. */
 export function dailySectionTitle(rel: string): string {
   return DAILY_NAV.find((item) => item.href === rel)?.label ?? "Occupancy Pick-Up";
+}
+
+// ─── QR Codes titles ────────────────────────────────────────────────────────
+
+/** Human title for a QR Codes page, derived from the absolute pathname. */
+export function qrSectionTitle(pathname: string): string {
+  if (pathname === "/qr/new") return "Create QR Code";
+  if (pathname.startsWith("/qr/") && pathname !== "/qr") return "QR Analytics";
+  return "QR Codes";
 }

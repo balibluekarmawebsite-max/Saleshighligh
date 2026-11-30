@@ -55,7 +55,6 @@ enum Department {
   TOTAL_REVENUE
 }
 
-
 enum BusinessUnit {
   HOTEL
   RESTAURANT
@@ -176,38 +175,38 @@ model ReportPeriod {
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
-  revenueSummaries   RevenueSummary[]
-  segmentProduction  SegmentProduction[]
-  roomTypeProduction RoomTypeProduction[]
-  nationality        NationalityProduction[]
-  lengthOfStay       LengthOfStay[]
-  accountProduction  AccountProduction[]
-  adsPerformance     AdsPerformance[]
-  fnbSales           FnbSales[]
-  fnbSources         FnbSourceOfBooking[]
-  fnbAcquisition     FnbAcquisition[]
-  fnbAcquisitionDaily FnbAcquisitionDaily[]
-  chopeReports       ChopeReport[]
-  chopeDaily         ChopeDaily[]
-  gokaiReports       GokaiReport[]
-  spaSales           SpaSales[]
-  spaTreatments      SpaTreatment[]
-  platformRankings   PlatformRanking[]
-  tripadvisorMetrics TripadvisorMetrics[]
-  socialMediaMetrics SocialMediaMetrics[]
-  bookingPace        BookingPace[]
-  forecasts          Forecast[]
-  marketSupply       MarketSupply[]
-  marketAreaStats    MarketAreaStat[]
-  bookingWindowStats BookingWindowStat[]
-  bookingOverview       BookingOverview?
-  bookingOverviewAvail  BookingOverviewAvail[]
-  sojernOverview        SojernOverview?
-  sojernIndexPoints     SojernIndexPoint[]
-  narrativeContent   NarrativeContent[]
-  narrativeVersions  NarrativeVersion[]
-  influencerCollabs  InfluencerCollab[]
-  promotionImages    PromotionImage[]
+  revenueSummaries     RevenueSummary[]
+  segmentProduction    SegmentProduction[]
+  roomTypeProduction   RoomTypeProduction[]
+  nationality          NationalityProduction[]
+  lengthOfStay         LengthOfStay[]
+  accountProduction    AccountProduction[]
+  adsPerformance       AdsPerformance[]
+  fnbSales             FnbSales[]
+  fnbSources           FnbSourceOfBooking[]
+  fnbAcquisition       FnbAcquisition[]
+  fnbAcquisitionDaily  FnbAcquisitionDaily[]
+  chopeReports         ChopeReport[]
+  chopeDaily           ChopeDaily[]
+  gokaiReports         GokaiReport[]
+  spaSales             SpaSales[]
+  spaTreatments        SpaTreatment[]
+  platformRankings     PlatformRanking[]
+  tripadvisorMetrics   TripadvisorMetrics[]
+  socialMediaMetrics   SocialMediaMetrics[]
+  bookingPace          BookingPace[]
+  forecasts            Forecast[]
+  marketSupply         MarketSupply[]
+  marketAreaStats      MarketAreaStat[]
+  bookingWindowStats   BookingWindowStat[]
+  bookingOverview      BookingOverview?
+  bookingOverviewAvail BookingOverviewAvail[]
+  sojernOverview       SojernOverview?
+  sojernIndexPoints    SojernIndexPoint[]
+  narrativeContent     NarrativeContent[]
+  narrativeVersions    NarrativeVersion[]
+  influencerCollabs    InfluencerCollab[]
+  promotionImages      PromotionImage[]
 
   @@unique([propertyId, period])
   @@map("report_periods")
@@ -453,7 +452,7 @@ model FnbAcquisitionDaily {
 
 /// Chope reservation-platform report (one per period).
 model ChopeReport {
-  id                String  @id @default(cuid())
+  id                String   @id @default(cuid())
   periodId          String
   // Traffic-summary funnel (bookings + covers per status).
   fulfilledBookings Int
@@ -461,19 +460,19 @@ model ChopeReport {
   cancelledBookings Int
   cancelledCovers   Int
   noShows           Int // no-show bookings
-  noShowCovers      Int @default(0)
-  upcomingBookings  Int @default(0)
-  upcomingCovers    Int @default(0)
-  walkinBookings    Int @default(0)
-  walkinCovers      Int @default(0)
+  noShowCovers      Int      @default(0)
+  upcomingBookings  Int      @default(0)
+  upcomingCovers    Int      @default(0)
+  walkinBookings    Int      @default(0)
+  walkinCovers      Int      @default(0)
   // Revenue: amount + the given % of restaurant revenue (else derived on read).
   revenue           Decimal  @db.Decimal(18, 2)
   revenuePct        Decimal? @db.Decimal(7, 4)
   // Booking-source split (Chope/Grab platform vs restaurant direct channels).
   platformBookings  Int
-  platformCovers    Int @default(0)
+  platformCovers    Int      @default(0)
   directBookings    Int
-  directCovers      Int @default(0)
+  directCovers      Int      @default(0)
 
   period ReportPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
 
@@ -745,8 +744,8 @@ model BookingWindowStat {
 /// "VsMkt" columns are the Booking.com "vs market" % (signed); conversion/market
 /// columns are percents (0–100).
 model BookingOverview {
-  id       String    @id @default(cuid())
-  periodId String    @unique
+  id          String    @id @default(cuid())
+  periodId    String    @unique
   windowLabel String
   dataAsOf    DateTime? @db.Date
 
@@ -945,12 +944,15 @@ model User {
   role               UserRole  @default(VIEWER)
   /// Property codes an EDITOR may write to (empty = none). Ignored for ADMIN.
   assignedProperties String[]  @default([])
+  /// Grants access to the QR Codes module. ADMIN always has access regardless.
+  canManageQr        Boolean   @default(false)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
   accounts  Account[]
   sessions  Session[]
   auditLogs AuditLog[]
+  qrCodes   QrCode[]
 
   // Weekly Reports module (shares the same users)
   weeklyReportsOwned WeeklyReport[]
@@ -1019,6 +1021,70 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+// ─── QR Codes module ────────────────────────────────────────────────────────
+//
+// A standalone dynamic-QR tracker living in the same app. Access is gated by
+// User.canManageQr (ADMIN always allowed); codes are a shared pool among users
+// with access, with createdById stamping who made each one (audit). The public
+// endpoint /q/:code logs a QrScan then 302-redirects to the target. Hosted
+// PDF/image targets are stored via lib/storage and served from /uploads.
+
+enum QrType {
+  URL
+  PDF
+  IMAGE
+}
+
+/// A dynamic QR code: a short code that redirects to a URL, a hosted PDF, or a
+/// hosted image. The target can be re-pointed later without reprinting the code.
+model QrCode {
+  id          String   @id @default(cuid())
+  /// Short, URL-safe public code (nanoid). The printed QR encodes /q/<code>.
+  code        String   @unique
+  type        QrType
+  title       String
+  /// Destination for type=URL.
+  targetUrl   String?  @db.Text
+  /// Stored file for type=PDF/IMAGE (served from /uploads via lib/storage).
+  fileUrl     String?
+  fileKey     String?
+  fileName    String?
+  isActive    Boolean  @default(true)
+  /// Who created it (audit); null if that user was later removed.
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  scans     QrScan[]
+
+  @@index([createdById])
+  @@map("qr_codes")
+}
+
+/// One scan of a QR code — logged just before the redirect. Device and geo are
+/// filled in Phase 3 (ua-parser-js + a local GeoLite2 DB); the IP is stored
+/// only as a salted hash (ipHash) for privacy, never raw. All nullable so the
+/// Phase 1/2 redirect can log the essentials without them.
+model QrScan {
+  id         String   @id @default(cuid())
+  qrCodeId   String
+  scannedAt  DateTime @default(now())
+  ipHash     String?
+  country    String?
+  city       String?
+  deviceType String?
+  os         String?
+  browser    String?
+  referrer   String?
+  isBot      Boolean  @default(false)
+
+  qrCode QrCode @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+
+  @@index([qrCodeId, scannedAt])
+  @@map("qr_scans")
+}
+
 // ─── Weekly Reports module ──────────────────────────────────────────────────
 //
 // A second reporting product in the same app: a weekly (Fri–Thu) Sales &
@@ -1056,25 +1122,25 @@ model WeeklyReport {
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   owner    User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
-  monthlyStats        WeeklyMonthlyStat[]
-  segmentProductions  WeeklySegmentProduction[]
-  rateCodeProductions WeeklyRateCodeProduction[]
-  repeaterProductions WeeklyRepeaterProduction[]
+  monthlyStats             WeeklyMonthlyStat[]
+  segmentProductions       WeeklySegmentProduction[]
+  rateCodeProductions      WeeklyRateCodeProduction[]
+  repeaterProductions      WeeklyRepeaterProduction[]
   stayedSegmentProductions WeeklyStayedSegmentProduction[]
-  channelRns          WeeklyChannelRn[]
-  ownerRepeaters      WeeklyOwnerRepeater[]
-  ownerChannelMix     WeeklyOwnerChannelMix[]
-  overviewBlocks      WeeklyOverviewBlock[]
-  activities          WeeklyActivity[]
-  socialMetrics       WeeklySocialMetric[]
-  trainings           WeeklyTraining[]
-  actionPlans         WeeklyActionPlan[]
-  imports             WeeklyImport[]
-  aiDrafts            WeeklyAiDraft[]
-  screenshots         WeeklyScreenshot[]
-  adsRoas             WeeklyAdsRoas[]
-  adsDaily            WeeklyAdsDaily[]
-  adsCampaigns        WeeklyAdsCampaign[]
+  channelRns               WeeklyChannelRn[]
+  ownerRepeaters           WeeklyOwnerRepeater[]
+  ownerChannelMix          WeeklyOwnerChannelMix[]
+  overviewBlocks           WeeklyOverviewBlock[]
+  activities               WeeklyActivity[]
+  socialMetrics            WeeklySocialMetric[]
+  trainings                WeeklyTraining[]
+  actionPlans              WeeklyActionPlan[]
+  imports                  WeeklyImport[]
+  aiDrafts                 WeeklyAiDraft[]
+  screenshots              WeeklyScreenshot[]
+  adsRoas                  WeeklyAdsRoas[]
+  adsDaily                 WeeklyAdsDaily[]
+  adsCampaigns             WeeklyAdsCampaign[]
 
   @@unique([propertyId, startDate])
   @@index([propertyId, endDate])
@@ -1657,19 +1723,19 @@ model DailyCapacity {
 /// on `snapshotDate`. The occupancy-on-hand matrix is these rows accumulating
 /// over the snapshot days. (stayMonth today; stay-date grain can be added later.)
 model DailyPickupSnapshot {
-  id           String   @id @default(cuid())
-  propertyId   String
-  snapshotDate DateTime @db.Date
-  stayYear     Int
-  stayMonth    Int // 1-12
-  roomNights   Int
+  id            String   @id @default(cuid())
+  propertyId    String
+  snapshotDate  DateTime @db.Date
+  stayYear      Int
+  stayMonth     Int // 1-12
+  roomNights    Int
   // Saleable room nights for the stay month as read on snapshotDate (VHP's
   // "Saleable Rooms" row). The denominator for occupancy-on-hand %
   // (roomNights / saleableRooms) — computed in calculations, never stored.
   saleableRooms Int?
-  revenue      Decimal? @db.Decimal(16, 2)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  revenue       Decimal? @db.Decimal(16, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 

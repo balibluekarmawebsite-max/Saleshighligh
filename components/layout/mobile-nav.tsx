@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   DAILY_NAV,
   DASHBOARD_NAV,
+  QR_NAV,
   WEEKLY_NAV,
   dailyHref,
   dashHref,
@@ -31,27 +32,39 @@ export function MobileNav({
 }) {
   const pathname = usePathname();
   const project = projectForPath(pathname);
+  const isQr = project === "qr";
   const base = project === "weekly" ? "weekly" : project === "daily" ? "daily" : "dashboard";
-  const rel = currentRel(pathname, base);
-  const navItems: DashNavItem[] =
-    project === "weekly" ? WEEKLY_NAV : project === "daily" ? DAILY_NAV : DASHBOARD_NAV;
-  const hrefFor = (relPath: string) =>
-    project === "weekly"
-      ? weeklyHref(property, period, relPath)
+  const rel = isQr ? null : currentRel(pathname, base);
+  const navItems: DashNavItem[] = isQr
+    ? QR_NAV
+    : project === "weekly"
+      ? WEEKLY_NAV
       : project === "daily"
-        ? dailyHref(property, period, relPath)
-        : dashHref(property, period, relPath);
+        ? DAILY_NAV
+        : DASHBOARD_NAV;
+  const hrefFor = (relPath: string) =>
+    isQr
+      ? relPath
+      : project === "weekly"
+        ? weeklyHref(property, period, relPath)
+        : project === "daily"
+          ? dailyHref(property, period, relPath)
+          : dashHref(property, period, relPath);
 
   return (
     <nav className="glass-bar flex gap-2 overflow-x-auto border-b border-glass-border px-4 py-2 lg:hidden">
       {navItems.map((item) => {
-        const active =
-          rel !== null &&
-          (item.href === ""
-            ? rel === ""
-            : rel === item.href ||
-              rel.startsWith(`${item.href}/`) ||
-              (item.aliases?.some((a) => rel === a || rel.startsWith(`${a}/`)) ?? false));
+        const active = isQr
+          ? item.href === "/qr"
+            ? pathname === "/qr" ||
+              (pathname.startsWith("/qr/") && !pathname.startsWith("/qr/new"))
+            : pathname === item.href || pathname.startsWith(`${item.href}/`)
+          : rel !== null &&
+            (item.href === ""
+              ? rel === ""
+              : rel === item.href ||
+                rel.startsWith(`${item.href}/`) ||
+                (item.aliases?.some((a) => rel === a || rel.startsWith(`${a}/`)) ?? false));
         return (
           <Link
             key={item.href || "overview"}

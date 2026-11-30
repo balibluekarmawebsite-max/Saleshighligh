@@ -8,6 +8,8 @@ export interface AppUser {
   name: string | null;
   role: UserRole;
   assignedProperties: string[];
+  /** Per-user grant for the QR Codes module (ADMIN is always allowed anyway). */
+  canManageQr: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface AppUser {
  */
 export async function getCurrentUser(): Promise<AppUser | null> {
   if (!process.env.AUTH_SECRET) {
-    return { id: "system", email: "system@local", name: "System", role: "ADMIN", assignedProperties: [] };
+    return { id: "system", email: "system@local", name: "System", role: "ADMIN", assignedProperties: [], canManageQr: true };
   }
   const session = await auth();
   if (!session?.user) return null;
@@ -27,6 +29,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
     name: session.user.name ?? null,
     role: session.user.role,
     assignedProperties: session.user.assignedProperties ?? [],
+    canManageQr: session.user.canManageQr ?? false,
   };
 }
 
@@ -53,5 +56,18 @@ export async function requireRole(roles: UserRole[]): Promise<Guard> {
   const user = await getCurrentUser();
   if (!user) return { response: Response.json({ error: "Not signed in." }, { status: 401 }) };
   if (!roles.includes(user.role)) return { response: Response.json({ error: "Insufficient permissions." }, { status: 403 }) };
+  return { user };
+}
+
+/** Effective access to the QR Codes module: ADMIN always, else the per-user grant. */
+export function canAccessQr(user: AppUser | null): boolean {
+  return user != null && (user.role === "ADMIN" || user.canManageQr);
+}
+
+/** Route-handler guard for the QR module: returns the user, or a 401/403 Response. */
+export async function requireQrAccess(): Promise<Guard> {
+  const user = await getCurrentUser();
+  if (!user) return { response: Response.json({ error: "Not signed in." }, { status: 401 }) };
+  if (!canAccessQr(user)) return { response: Response.json({ error: "No access to the QR module." }, { status: 403 }) };
   return { user };
 }

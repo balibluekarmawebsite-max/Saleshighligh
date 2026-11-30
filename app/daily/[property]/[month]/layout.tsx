@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { DailyContextBar } from "@/components/layout/daily-context-bar";
 import { getDailyShellData, isMonthId } from "@/lib/daily/pickup-report-data";
-import { getCurrentUser } from "@/lib/auth-helpers";
+import { canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,7 @@ export default async function DailyLayout({
 }) {
   const shell = await getDailyShellData();
   const me = process.env.AUTH_SECRET ? await getCurrentUser() : null;
+  const canQr = !process.env.AUTH_SECRET || canAccessQr(me);
   // Treat the uppercase DB code as canonical (the data layer normalizes too), so
   // a manually-typed lowercase property URL still resolves instead of 404ing.
   const property = params.property.toUpperCase();
@@ -29,6 +30,7 @@ export default async function DailyLayout({
       property={property}
       period={params.month}
       userEmail={me?.email ?? null}
+      canQr={canQr}
       header={
         <DailyContextBar
           properties={shell.properties}

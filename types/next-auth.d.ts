@@ -7,12 +7,14 @@ declare module "next-auth" {
       id: string;
       role: UserRole;
       assignedProperties: string[];
+      canManageQr: boolean;
     } & DefaultSession["user"];
   }
 
   interface User {
     role?: UserRole;
     assignedProperties?: string[];
+    canManageQr?: boolean;
   }
 }
 
@@ -21,5 +23,6 @@ declare module "next-auth/jwt" {
     id?: string;
     role?: UserRole;
     assignedProperties?: string[];
+    canManageQr?: boolean;
   }
 }

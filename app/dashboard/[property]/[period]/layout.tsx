@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { ContextBar } from "@/components/layout/context-bar";
-import { getCurrentUser } from "@/lib/auth-helpers";
+import { canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
 import { GROUP_CODE, getShellData } from "@/lib/dashboard-data";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +17,7 @@ export default async function DashboardLayout({
 }) {
   const shell = await getShellData();
   const me = process.env.AUTH_SECRET ? await getCurrentUser() : null;
+  const canQr = !process.env.AUTH_SECRET || canAccessQr(me);
   const validProperty =
     params.property === GROUP_CODE ||
     shell.properties.some((p) => p.code === params.property);
@@ -29,6 +30,7 @@ export default async function DashboardLayout({
       property={params.property}
       period={params.period}
       userEmail={me?.email ?? null}
+      canQr={canQr}
       header={
         <Suspense fallback={<div className="glass-bar h-16 border-b border-glass-border" />}>
           <ContextBar
