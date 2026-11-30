@@ -48,6 +48,15 @@ if [ -f "$PIDFILE" ]; then
     kill -0 "$OLDPID" 2>/dev/null && kill -9 "$OLDPID" 2>/dev/null || true
   fi
 fi
+# Also free the port directly via its listener PID — handles a stale process with
+# no PID file (e.g. one started by hand before this script existed). bkdash can
+# see its own :PORT process in ss without root.
+PORTPID="$(ss -ltnpH "sport = :${PORT}" 2>/dev/null | grep -oP 'pid=\K[0-9]+' | head -1 || true)"
+if [ -n "${PORTPID:-}" ]; then
+  kill "$PORTPID" 2>/dev/null || true
+  sleep 2
+  kill -0 "$PORTPID" 2>/dev/null && kill -9 "$PORTPID" 2>/dev/null || true
+fi
 if command -v fuser >/dev/null 2>&1; then fuser -k "${PORT}/tcp" 2>/dev/null || true; sleep 2; fi
 
 # Start detached in its own session and record the REAL server PID: the inner
