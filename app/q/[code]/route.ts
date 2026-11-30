@@ -13,7 +13,7 @@ export const runtime = "nodejs";
  * so printed codes resolve without a login. Scan logging (device + geo) lands in
  * Phase 3; Phase 1 just makes the redirect work.
  */
-export async function GET(req: NextRequest, { params }: { params: { code: string } }) {
+export async function GET(_req: NextRequest, { params }: { params: { code: string } }) {
   const code = params.code?.trim();
   if (!code) return new NextResponse("Not found", { status: 404 });
 
@@ -27,11 +27,12 @@ export async function GET(req: NextRequest, { params }: { params: { code: string
     return new NextResponse("This QR code has no target configured.", { status: 404 });
   }
 
-  // targetUrl is stored absolute; hosted files are stored as a site-relative
-  // path (/uploads/…) — resolve those against the current origin.
-  const destination = /^https?:\/\//i.test(target)
-    ? target
-    : new URL(target, req.nextUrl.origin).toString();
-
-  return NextResponse.redirect(destination, 302);
+  // URL targets are absolute; file targets are site-relative (/uploads/…). A
+  // relative Location resolves against the PUBLIC request URL the scanner hit,
+  // which is correct behind the reverse proxy — the server's own origin is the
+  // internal 127.0.0.1:3000, so building an absolute URL from it would break.
+  return new NextResponse(null, {
+    status: 302,
+    headers: { Location: target, "Cache-Control": "no-store" },
+  });
 }

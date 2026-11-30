@@ -182,6 +182,6 @@ export function dailySectionTitle(rel: string): string {
 /** Human title for a QR Codes page, derived from the absolute pathname. */
 export function qrSectionTitle(pathname: string): string {
   if (pathname === "/qr/new") return "Create QR Code";
-  if (pathname.startsWith("/qr/") && pathname !== "/qr") return "QR Analytics";
+  if (pathname.startsWith("/qr/") && pathname !== "/qr") return "QR Code";
   return "QR Codes";
 }

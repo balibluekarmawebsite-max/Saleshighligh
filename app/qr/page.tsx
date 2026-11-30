@@ -4,6 +4,7 @@ import { ExternalLink, Plus, QrCode as QrIcon } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { prisma } from "@/lib/prisma";
+import { publicOrigin } from "@/lib/qr/url";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,7 @@ export default async function QrListPage() {
     include: { _count: { select: { scans: true } } },
   });
 
-  const h = headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
-  const proto = h.get("x-forwarded-proto") ?? "https";
-  const origin = host ? `${proto}://${host}` : "";
+  const origin = publicOrigin(headers());
 
   if (codes.length === 0) {
     return (
