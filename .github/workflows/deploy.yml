@@ -1,0 +1,38 @@
+name: Deploy to VPS
+
+# Auto-deploy on every push to the working branch, or run manually from the
+# Actions tab. The job SSHes into the VPS as the `bkdash` user and runs
+# deploy.sh (pull -> npm ci -> migrate -> build -> clean restart on :3000).
+
+on:
+  push:
+    branches: [claude/bk-sales-dashboard-report-xsw5me]
+  workflow_dispatch: {}
+
+# Never run two deploys at once; let an in-progress one finish.
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check SSH secrets are configured
+        id: cfg
+        run: echo "ready=${{ secrets.SSH_HOST != '' && secrets.SSH_KEY != '' }}" >> "$GITHUB_OUTPUT"
+
+      - name: Skip notice
+        if: steps.cfg.outputs.ready != 'true'
+        run: echo "::notice::SSH secrets not set yet - skipping deploy. Add SSH_HOST / SSH_PORT / SSH_USER / SSH_KEY in Settings -> Secrets and variables -> Actions."
+
+      - name: Deploy over SSH (runs deploy.sh as bkdash)
+        if: steps.cfg.outputs.ready == 'true'
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          command_timeout: 20m
+          script: bash /home/bkdash/Saleshighligh/deploy.sh
