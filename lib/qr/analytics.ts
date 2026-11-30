@@ -6,6 +6,7 @@ export interface QrAnalytics {
   bots: number;
   last7: number; // real scans in the last 7 days
   series: { date: string; count: number }[]; // last 30 days, real, daily (UTC)
+  byDay: { date: string; count: number }[]; // every day with real scans, newest first (UTC)
   devices: { label: string; count: number }[];
   countries: { code: string; count: number }[];
   referrers: { host: string; count: number }[];
@@ -30,6 +31,7 @@ export async function getQrAnalytics(qrCodeId: string): Promise<QrAnalytics> {
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const start30 = new Date(todayUtc - 29 * DAY_MS);
   const start7 = new Date(now.getTime() - 7 * DAY_MS);
+  const start365 = new Date(todayUtc - 364 * DAY_MS); // window for the date-by-date table
 
   const [total, bots, last7, recent, deviceGroups, countryGroups, referrerGroups, seriesScans] =
     await Promise.all([
@@ -39,7 +41,7 @@ export async function getQrAnalytics(qrCodeId: string): Promise<QrAnalytics> {
       prisma.qrScan.findMany({
         where: { qrCodeId },
         orderBy: { scannedAt: "desc" },
-        take: 10,
+        take: 50,
         select: {
           scannedAt: true,
           deviceType: true,
@@ -66,7 +68,7 @@ export async function getQrAnalytics(qrCodeId: string): Promise<QrAnalytics> {
         _count: { _all: true },
       }),
       prisma.qrScan.findMany({
-        where: { qrCodeId, isBot: false, scannedAt: { gte: start30 } },
+        where: { qrCodeId, isBot: false, scannedAt: { gte: start365 } },
         select: { scannedAt: true },
       }),
     ]);
@@ -82,6 +84,16 @@ export async function getQrAnalytics(qrCodeId: string): Promise<QrAnalytics> {
     if (cur !== undefined) buckets.set(key, cur + 1);
   }
   const series = [...buckets.entries()].map(([date, count]) => ({ date, count }));
+
+  // Every day that had a real scan, newest first — the date-by-date records.
+  const dayCounts = new Map<string, number>();
+  for (const s of seriesScans) {
+    const key = s.scannedAt.toISOString().slice(0, 10);
+    dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
+  }
+  const byDay = [...dayCounts.entries()]
+    .map(([date, count]) => ({ date, count }))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const devices = deviceGroups
     .map((g) => ({ label: g.deviceType ?? "desktop", count: g._count._all }))
@@ -99,5 +111,5 @@ export async function getQrAnalytics(qrCodeId: string): Promise<QrAnalytics> {
     .sort((a, b) => b.count - a.count)
     .slice(0, 6);
 
-  return { total, real: total - bots, bots, last7, series, devices, countries, referrers, recent };
+  return { total, real: total - bots, bots, last7, series, byDay, devices, countries, referrers, recent };
 }

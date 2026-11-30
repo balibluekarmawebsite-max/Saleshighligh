@@ -138,7 +138,17 @@ export default async function QrDetailPage({ params }: { params: { id: string } 
 
       {/* ── Scan analytics ──────────────────────────────────────────── */}
       <div className="space-y-4">
-        <h2 className="text-base font-semibold text-foreground">Scan analytics</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-foreground">Scan analytics</h2>
+          {analytics.total > 0 && (
+            <a
+              href={`/qr/${qr.id}/export`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-glass-strong px-3 py-1.5 text-sm font-medium text-foreground backdrop-blur transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-lift"
+            >
+              <Download className="h-4 w-4" aria-hidden /> Download CSV
+            </a>
+          )}
+        </div>
 
         {analytics.total === 0 ? (
           <Card>
@@ -224,46 +234,84 @@ export default async function QrDetailPage({ params }: { params: { id: string } 
               </Card>
             </div>
 
-            <Card>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-4 py-3 font-semibold">When (UTC)</th>
-                        <th className="px-4 py-3 font-semibold">Device</th>
-                        <th className="px-4 py-3 font-semibold">Browser</th>
-                        <th className="px-4 py-3 font-semibold">Country</th>
-                        <th className="px-4 py-3 font-semibold">From</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {analytics.recent.map((s, i) => (
-                        <tr
-                          key={`${s.scannedAt.toISOString()}-${i}`}
-                          className="border-b border-hairline last:border-0"
-                        >
-                          <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
-                            {s.scannedAt.toISOString().slice(0, 16).replace("T", " ")}
-                            {s.isBot && (
-                              <span className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                                bot
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 capitalize">{s.deviceType ?? "—"}</td>
-                          <td className="px-4 py-2.5 text-muted-foreground">{s.browser ?? "—"}</td>
-                          <td className="px-4 py-2.5">
-                            {s.country ? `${flagEmoji(s.country)} ${s.country}` : "—"}
-                          </td>
-                          <td className="px-4 py-2.5 text-muted-foreground">{s.referrer ?? "direct"}</td>
+            <div className="grid gap-4 md:grid-cols-[240px_1fr]">
+              {/* Date-by-date records */}
+              <Card>
+                <CardContent className="space-y-3 py-4">
+                  <p className="text-sm font-medium text-foreground">Daily records</p>
+                  <div className="max-h-80 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-[var(--glass-strong)] backdrop-blur">
+                        <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-muted-foreground">
+                          <th className="px-2 py-2 font-semibold">Date</th>
+                          <th className="px-2 py-2 text-right font-semibold">Scans</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
+                      </thead>
+                      <tbody>
+                        {analytics.byDay.map((d) => (
+                          <tr key={d.date} className="border-b border-hairline last:border-0">
+                            <td className="px-2 py-1.5 tabular-nums text-foreground">{d.date}</td>
+                            <td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
+                              {d.count}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Detailed scan log */}
+              <Card>
+                <CardContent className="space-y-3 py-4">
+                  <p className="text-sm font-medium text-foreground">
+                    Scan log{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      (latest {analytics.recent.length})
+                    </span>
+                  </p>
+                  <div className="max-h-80 overflow-auto">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-[var(--glass-strong)] backdrop-blur">
+                        <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-muted-foreground">
+                          <th className="px-3 py-2 font-semibold">When (UTC)</th>
+                          <th className="px-3 py-2 font-semibold">Device</th>
+                          <th className="px-3 py-2 font-semibold">Browser</th>
+                          <th className="px-3 py-2 font-semibold">OS</th>
+                          <th className="px-3 py-2 font-semibold">Country</th>
+                          <th className="px-3 py-2 font-semibold">From</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analytics.recent.map((s, i) => (
+                          <tr
+                            key={`${s.scannedAt.toISOString()}-${i}`}
+                            className="border-b border-hairline last:border-0"
+                          >
+                            <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                              {s.scannedAt.toISOString().slice(0, 16).replace("T", " ")}
+                              {s.isBot && (
+                                <span className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                  bot
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 capitalize">{s.deviceType ?? "—"}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{s.browser ?? "—"}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{s.os ?? "—"}</td>
+                            <td className="whitespace-nowrap px-3 py-2">
+                              {s.country ? `${flagEmoji(s.country)} ${s.country}` : "—"}
+                            </td>
+                            <td className="px-3 py-2 text-muted-foreground">{s.referrer ?? "direct"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </>
         )}
       </div>
