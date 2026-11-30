@@ -71,16 +71,14 @@ export function Sidebar({
         </div>
         <div className="leading-tight">
           <p className="text-sm font-semibold text-foreground">
-            {isWeekly ? "Weekly Reports" : isQr ? "QR Codes" : "Blue Karma"}
+            {isWeekly ? "Weekly Reports" : "Blue Karma"}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {isWeekly ? property : isQr ? "Tracked links" : "Reporting"}
-          </p>
+          <p className="text-xs text-muted-foreground">{isWeekly ? property : "Reporting"}</p>
         </div>
       </div>
 
-      {/* Project switcher (hidden in the focused Weekly / QR shells) */}
-      {!isWeekly && !isQr && (
+      {/* Project switcher (hidden only in the focused Weekly editing shell) */}
+      {!isWeekly && (
         <div className="space-y-1 border-b border-border px-3 py-3">
           <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Projects
@@ -187,7 +185,7 @@ export function Sidebar({
 
       {/* Shared admin (or a way back to Sales Highlight in the Weekly shell) + sign out */}
       <div className="space-y-1 border-t border-border px-3 py-4">
-        {isWeekly || isQr ? (
+        {isWeekly ? (
           <Link
             href="/dashboard"
             className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-accent-foreground"
