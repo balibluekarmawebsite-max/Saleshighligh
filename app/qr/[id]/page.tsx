@@ -11,11 +11,15 @@ import {
   Link2,
 } from "lucide-react";
 
+import { QrDeviceDonut, QrScansOverTime } from "@/components/qr/qr-analytics";
 import { QrDetailActions } from "@/components/qr/qr-detail-actions";
 import { Card, CardContent } from "@/components/ui/card";
+import { flagEmoji } from "@/lib/geo";
+import { getQrAnalytics } from "@/lib/qr/analytics";
 import { prisma } from "@/lib/prisma";
 import { qrPngDataUrl } from "@/lib/qr/image";
 import { publicOrigin } from "@/lib/qr/url";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +38,10 @@ export default async function QrDetailPage({ params }: { params: { id: string } 
   const origin = publicOrigin(headers());
   const scanUrl = `${origin}/q/${qr.code}`;
   const png = await qrPngDataUrl(scanUrl);
+  const analytics = await getQrAnalytics(qr.id);
   const TypeIcon = TYPE_ICON[qr.type];
   const target = qr.type === "URL" ? qr.targetUrl : qr.fileUrl;
+  const maxCountry = analytics.countries[0]?.count ?? 1;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -129,8 +135,170 @@ export default async function QrDetailPage({ params }: { params: { id: string } 
           </CardContent>
         </Card>
       </div>
+
+      {/* ── Scan analytics ──────────────────────────────────────────── */}
+      <div className="space-y-4">
+        <h2 className="text-base font-semibold text-foreground">Scan analytics</h2>
+
+        {analytics.total === 0 ? (
+          <Card>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              No scans yet — share this code and scans will show up here (count, time, device,
+              country) within seconds.
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Kpi label="Total scans" value={analytics.total} />
+              <Kpi label="Real scans" value={analytics.real} accent />
+              <Kpi label="Last 7 days" value={analytics.last7} />
+              <Kpi label="Bots filtered" value={analytics.bots} muted />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card>
+                <CardContent className="space-y-2 py-4">
+                  <p className="text-sm font-medium text-foreground">
+                    Scans over time{" "}
+                    <span className="text-xs font-normal text-muted-foreground">(last 30 days)</span>
+                  </p>
+                  <QrScansOverTime data={analytics.series} />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="space-y-3 py-4">
+                  <p className="text-sm font-medium text-foreground">Devices</p>
+                  {analytics.devices.length ? (
+                    <QrDeviceDonut data={analytics.devices} />
+                  ) : (
+                    <Empty>No device data yet.</Empty>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card>
+                <CardContent className="space-y-3 py-4">
+                  <p className="text-sm font-medium text-foreground">Top countries</p>
+                  {analytics.countries.length ? (
+                    <ul className="space-y-2">
+                      {analytics.countries.map((c) => (
+                        <li key={c.code} className="flex items-center gap-3 text-sm">
+                          <span className="w-6 text-base leading-none">{flagEmoji(c.code)}</span>
+                          <span className="w-7 font-mono text-xs text-muted-foreground">{c.code}</span>
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--accent-tint)]">
+                            <span
+                              className="block h-full rounded-full bg-brand-teal"
+                              style={{ width: `${Math.max(4, (c.count / maxCountry) * 100)}%` }}
+                            />
+                          </span>
+                          <span className="w-8 text-right tabular-nums text-muted-foreground">
+                            {c.count}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Empty>No country data yet.</Empty>
+                  )}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="space-y-3 py-4">
+                  <p className="text-sm font-medium text-foreground">Top referrers</p>
+                  {analytics.referrers.length ? (
+                    <ul className="space-y-2 text-sm">
+                      {analytics.referrers.map((r) => (
+                        <li key={r.host} className="flex items-center gap-2">
+                          <span className="truncate text-foreground">{r.host}</span>
+                          <span className="ml-auto tabular-nums text-muted-foreground">{r.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Empty>No referrers yet (scans opened directly).</Empty>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-muted-foreground">
+                        <th className="px-4 py-3 font-semibold">When (UTC)</th>
+                        <th className="px-4 py-3 font-semibold">Device</th>
+                        <th className="px-4 py-3 font-semibold">Browser</th>
+                        <th className="px-4 py-3 font-semibold">Country</th>
+                        <th className="px-4 py-3 font-semibold">From</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.recent.map((s, i) => (
+                        <tr
+                          key={`${s.scannedAt.toISOString()}-${i}`}
+                          className="border-b border-hairline last:border-0"
+                        >
+                          <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
+                            {s.scannedAt.toISOString().slice(0, 16).replace("T", " ")}
+                            {s.isBot && (
+                              <span className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                                bot
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 capitalize">{s.deviceType ?? "—"}</td>
+                          <td className="px-4 py-2.5 text-muted-foreground">{s.browser ?? "—"}</td>
+                          <td className="px-4 py-2.5">
+                            {s.country ? `${flagEmoji(s.country)} ${s.country}` : "—"}
+                          </td>
+                          <td className="px-4 py-2.5 text-muted-foreground">{s.referrer ?? "direct"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+      </div>
     </div>
   );
+}
+
+function Kpi({
+  label,
+  value,
+  accent,
+  muted,
+}: {
+  label: string;
+  value: number;
+  accent?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <div className="glass-panel px-4 py-3">
+      <p
+        className={cn(
+          "text-2xl font-semibold tabular-nums",
+          accent ? "text-primary" : muted ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {value.toLocaleString("en-US")}
+      </p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

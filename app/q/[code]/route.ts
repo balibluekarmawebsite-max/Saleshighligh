@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
+import { parseScan } from "@/lib/qr/scan";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
  * so printed codes resolve without a login. Scan logging (device + geo) lands in
  * Phase 3; Phase 1 just makes the redirect work.
  */
-export async function GET(_req: NextRequest, { params }: { params: { code: string } }) {
+export async function GET(req: NextRequest, { params }: { params: { code: string } }) {
   const code = params.code?.trim();
   if (!code) return new NextResponse("Not found", { status: 404 });
 
@@ -26,6 +27,14 @@ export async function GET(_req: NextRequest, { params }: { params: { code: strin
   if (!target) {
     return new NextResponse("This QR code has no target configured.", { status: 404 });
   }
+
+  // Log the scan WITHOUT blocking the redirect: parseScan is synchronous, and the
+  // insert is fire-and-forget (best-effort — a logging failure never delays or
+  // breaks the redirect). On the long-running Node server it completes after the
+  // 302 is sent.
+  void prisma.qrScan
+    .create({ data: { qrCodeId: qr.id, ...parseScan(req.headers) } })
+    .catch(() => {});
 
   // URL targets are absolute; file targets are site-relative (/uploads/…). A
   // relative Location resolves against the PUBLIC request URL the scanner hit,
