@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { ContextBar } from "@/components/layout/context-bar";
-import { canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
+import {
+  canAccessQr,
+  canEditProperty,
+  getCurrentUser,
+} from "@/lib/auth-helpers";
 import { GROUP_CODE, getShellData } from "@/lib/dashboard-data";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +22,8 @@ export default async function DashboardLayout({
   const shell = await getShellData();
   const me = process.env.AUTH_SECRET ? await getCurrentUser() : null;
   const canQr = !process.env.AUTH_SECRET || canAccessQr(me);
+  const canCreate =
+    !process.env.AUTH_SECRET || canEditProperty(me, params.property);
   const validProperty =
     params.property === GROUP_CODE ||
     shell.properties.some((p) => p.code === params.property);
@@ -32,12 +38,17 @@ export default async function DashboardLayout({
       userEmail={me?.email ?? null}
       canQr={canQr}
       header={
-        <Suspense fallback={<div className="glass-bar h-16 border-b border-glass-border" />}>
+        <Suspense
+          fallback={
+            <div className="glass-bar h-16 border-b border-glass-border" />
+          }
+        >
           <ContextBar
             properties={shell.properties}
             periodsByProperty={shell.periodsByProperty}
             property={params.property}
             period={params.period}
+            canCreate={canCreate}
           />
         </Suspense>
       }

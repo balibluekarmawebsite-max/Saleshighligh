@@ -5,13 +5,28 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Building2, ChevronDown } from "lucide-react";
 
 import { ExportModal } from "@/components/dashboard/export-modal";
-import { GROUP_CODE, type PeriodOption, type PropertyOption } from "@/lib/dashboard-data";
+import { NewPeriodButton } from "@/components/dashboard/new-period-button";
+import {
+  GROUP_CODE,
+  type PeriodOption,
+  type PropertyOption,
+} from "@/lib/dashboard-data";
 import { sectionTitle } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 function monthLabel(period: string): string {
@@ -30,11 +45,13 @@ export function ContextBar({
   periodsByProperty,
   property,
   period,
+  canCreate = false,
 }: {
   properties: PropertyOption[];
   periodsByProperty: Record<string, PeriodOption[]>;
   property: string;
   period: string;
+  canCreate?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -46,7 +63,9 @@ export function ContextBar({
   const currentStatus = periods.find((p) => p.period === period)?.status;
 
   function build(prop: string, per: string, s: "MTD" | "YTD" = scope): string {
-    const base = rel ? `/dashboard/${prop}/${per}/${rel}` : `/dashboard/${prop}/${per}`;
+    const base = rel
+      ? `/dashboard/${prop}/${per}/${rel}`
+      : `/dashboard/${prop}/${per}`;
     return s === "YTD" ? `${base}?scope=ytd` : base;
   }
 
@@ -66,14 +85,20 @@ export function ContextBar({
       <div className="flex flex-wrap items-center gap-2">
         {/* Property switcher */}
         <div className="seg items-center">
-          <Building2 className="mx-1 h-4 w-4 text-muted-foreground" aria-hidden />
+          <Building2
+            className="mx-1 h-4 w-4 text-muted-foreground"
+            aria-hidden
+          />
           {switcher.map((p) => {
             const targetPeriod =
               p.code === property
                 ? period
                 : (periodsByProperty[p.code]?.[0]?.period ?? period);
             // Group is a single consolidated page (not per-section).
-            const href = p.code === GROUP_CODE ? `/dashboard/${GROUP_CODE}/${targetPeriod}` : build(p.code, targetPeriod);
+            const href =
+              p.code === GROUP_CODE
+                ? `/dashboard/${GROUP_CODE}/${targetPeriod}`
+                : build(p.code, targetPeriod);
             return (
               <Link
                 key={p.code}
@@ -98,7 +123,9 @@ export function ContextBar({
             className="h-9 appearance-none rounded-full border border-glass-border bg-glass-strong pl-3 pr-8 text-sm text-foreground shadow-soft backdrop-blur"
             aria-label="Report month"
           >
-            {periods.length === 0 && <option value={period}>{monthLabel(period)}</option>}
+            {periods.length === 0 && (
+              <option value={period}>{monthLabel(period)}</option>
+            )}
             {periods.map((p) => (
               <option key={p.period} value={p.period}>
                 {monthLabel(p.period)}
@@ -111,6 +138,14 @@ export function ContextBar({
           <span className="rounded-full border border-[hsl(var(--brand-gold))]/40 bg-[hsl(var(--brand-gold))]/10 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-[hsl(var(--gold-ink))]">
             {currentStatus === "FINAL" ? "Final" : "Draft"}
           </span>
+        )}
+
+        {/* Add a new report month (editor/admin; not for the consolidated Group view) */}
+        {canCreate && property !== GROUP_CODE && (
+          <NewPeriodButton
+            property={property}
+            latestPeriod={periods[0]?.period}
+          />
         )}
 
         {/* MTD / YTD toggle */}
