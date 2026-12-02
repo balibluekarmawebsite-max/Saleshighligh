@@ -4,14 +4,21 @@ import { parseScan } from "@/lib/qr/scan";
 /**
  * Hot-path helpers for the public /q/<code> scan redirect.
  *
- * A printed QR code is scanned over and over, often in bursts (a flyer goes out,
- * dozens of people scan within a minute). The goal here is to keep each scan as
- * close to "read from memory → 302" as possible so those bursts never hammer
- * Postgres, and a momentary DB hiccup can't make the redirect hang — a hung or
- * failed redirect is what surfaces to a visitor as a Cloudflare 520.
+ * A printed QR code is scanned over and over, often in bursts. The goal is to
+ * keep each scan as close to "read from memory → 302" as possible so bursts never
+ * hammer Postgres, and — critically — so a slow or down database can NEVER make
+ * the redirect hang or fail (a hung/failed redirect is what a visitor sees as a
+ * Cloudflare 520). Nothing here changes the public URL or the redirect itself.
  *
- * Nothing here changes the public URL or the redirect behaviour; it only makes
- * the same redirect cheaper and far harder to knock over.
+ * Design:
+ *  - A fresh cache hit never touches the DB.
+ *  - A cache miss does ONE indexed lookup, but bounded by a short timeout; if the
+ *    DB is slow/down it falls back to the last-known value (even if expired) and
+ *    otherwise fails FAST rather than hanging.
+ *  - Scan logging is bounded + best-effort and tracks actually-open writes, so it
+ *    can't quietly drain the connection pool out from under the lookup.
+ *  - A generation counter makes invalidation race-free: an in-flight lookup that
+ *    straddles an admin write never writes stale state back into the cache.
  */
 
 export interface ResolvedQr {
@@ -32,34 +39,97 @@ interface CacheEntry {
 const HIT_TTL_MS = 60_000;
 const MISS_TTL_MS = 15_000;
 const MAX_ENTRIES = 5_000; // hard cap so the map can never grow without bound
+const LOOKUP_TIMEOUT_MS = 2_500; // stop WAITING on the DB after this — never hang
 
 const cache = new Map<string, CacheEntry>();
 
-function putCache(code: string, value: ResolvedQr | null, ttl: number): void {
-  // Cheap bound: at the cap, evict the oldest-inserted key (Map preserves order).
-  if (cache.size >= MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+// Bumped on every invalidation. A lookup captures it before the DB read and only
+// writes the result back if it hasn't changed — so a write that lands mid-lookup
+// can't be undone by the lookup repopulating the old value (the invalidate race).
+let generation = 0;
+
+/** Evict one entry when at capacity, preferring an already-expired one so a flood
+ *  of short-lived negative entries can't push out a legitimately hot code. */
+function evictOne(): void {
+  let oldest: string | undefined;
+  let scanned = 0;
+  const now = Date.now();
+  for (const [key, entry] of cache) {
+    if (oldest === undefined) oldest = key; // Map preserves insertion order
+    if (entry.expires <= now) {
+      cache.delete(key);
+      return;
+    }
+    if (++scanned >= 64) break; // bounded scan, then fall back to oldest
   }
+  if (oldest !== undefined) cache.delete(oldest);
+}
+
+function putCache(code: string, value: ResolvedQr | null, ttl: number): void {
+  if (cache.size >= MAX_ENTRIES && !cache.has(code)) evictOne();
   cache.set(code, { value, expires: Date.now() + ttl });
 }
 
-/**
- * Resolve a scan code to its redirect target, cached in memory. A cache miss
- * does exactly ONE indexed `findUnique`; the result (including "not found" and
- * "paused") is then cached so repeat scans of the same code skip the DB entirely.
- */
-export async function resolveQrTarget(code: string): Promise<ResolvedQr | null> {
-  const hit = cache.get(code);
-  if (hit && hit.expires > Date.now()) return hit.value;
+/** Await a promise but give up after `ms`. The underlying promise is allowed to
+ *  settle later (its rejection is swallowed) so a slow query can't crash us. */
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  void p.catch(() => {}); // if the timeout wins, don't leave an unhandled rejection
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("qr-lookup-timeout")), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
-  const qr = await prisma.qrCode.findUnique({
-    where: { code },
-    select: { id: true, type: true, targetUrl: true, fileUrl: true, isActive: true },
-  });
+/**
+ * Resolve a scan code to its redirect target, cached in memory.
+ *
+ * Fresh hit → no DB. Miss → one bounded `findUnique`; on a DB timeout/error it
+ * serves the last-known value if we have one (stale-while-error), otherwise
+ * returns null so the route fails fast (a quick 404 beats a 10s hang → 520).
+ */
+export async function resolveQrTarget(
+  code: string,
+): Promise<ResolvedQr | null> {
+  const now = Date.now();
+  const entry = cache.get(code);
+  if (entry && entry.expires > now) return entry.value; // fresh hit, no DB
+
+  const gen = generation;
+  let qr: {
+    id: string;
+    type: "URL" | "PDF" | "IMAGE";
+    targetUrl: string | null;
+    fileUrl: string | null;
+    isActive: boolean;
+  } | null;
+  try {
+    qr = await withTimeout(
+      prisma.qrCode.findUnique({
+        where: { code },
+        select: {
+          id: true,
+          type: true,
+          targetUrl: true,
+          fileUrl: true,
+          isActive: true,
+        },
+      }),
+      LOOKUP_TIMEOUT_MS,
+    );
+  } catch {
+    // DB slow/down: serve stale if we have it (even expired), else fail fast.
+    return entry ? entry.value : null;
+  }
 
   if (!qr) {
-    putCache(code, null, MISS_TTL_MS);
+    if (gen === generation) putCache(code, null, MISS_TTL_MS);
     return null;
   }
 
@@ -69,34 +139,40 @@ export async function resolveQrTarget(code: string): Promise<ResolvedQr | null> 
     target: qr.type === "URL" ? qr.targetUrl : qr.fileUrl,
     isActive: qr.isActive,
   };
-  // Active codes get the long TTL; a paused one gets the short TTL so re-enabling
-  // it takes effect quickly even without an explicit cache invalidation.
-  putCache(code, resolved, resolved.isActive ? HIT_TTL_MS : MISS_TTL_MS);
+  // Only write back if no invalidation happened during the lookup (race-free), and
+  // give a paused code the short TTL so re-enabling it reflects quickly.
+  if (gen === generation) {
+    putCache(code, resolved, resolved.isActive ? HIT_TTL_MS : MISS_TTL_MS);
+  }
   return resolved;
 }
 
 /**
- * Drop all cached lookups. Called after any QR write (create / pause / activate /
- * delete / re-point) so the change takes effect at once despite the TTL.
+ * Invalidate cached lookups after a QR write so the change takes effect at once.
+ * Pass the affected `code` to drop just that entry (preferred — one admin write no
+ * longer cold-flushes every code); omit it to clear everything. Either way the
+ * generation bump cancels any lookup that is mid-flight for the same code.
  */
-export function invalidateQrCache(): void {
-  cache.clear();
+export function invalidateQrCache(code?: string): void {
+  generation++;
+  if (code) cache.delete(code);
+  else cache.clear();
 }
 
 // ---- Bounded, best-effort scan logging -------------------------------------
 
-const MAX_INFLIGHT_LOGS = 100; // a burst can never open more than this many writes
-const LOG_TIMEOUT_MS = 4_000; // stop WAITING on a write after this (DB keeps it)
+const MAX_INFLIGHT_LOGS = 50; // a burst can never open more than this many writes
 let inflight = 0;
 
 /**
  * Record a scan without ever blocking or breaking the redirect.
  *
- * - If too many writes are already in flight (a burst), the scan is counted-at-
- *   the-door and dropped rather than queued — a missed analytics row is fine; a
- *   redirect that waits on the DB is not.
- * - The wait is capped by a timeout so a slow write can't pin our counter (and,
- *   with the in-flight cap, can't drain the connection pool).
+ * - If too many writes are already OPEN (a burst), the scan is counted-at-the-door
+ *   and dropped rather than queued — a missed analytics row is fine; a redirect
+ *   that waits on the DB is not.
+ * - `inflight` is decremented only when the write actually settles, so it tracks
+ *   writes genuinely open against the pool (not a wall-clock window) and the cap
+ *   really bounds how much of the connection pool logging can consume.
  * - All DB errors are swallowed; logging is strictly best-effort.
  */
 export function logScanBestEffort(
@@ -113,19 +189,10 @@ export function logScanBestEffort(
   }
 
   inflight++;
-  let settled = false;
-  const release = () => {
-    if (settled) return;
-    settled = true;
-    inflight--;
-  };
-
-  const timer = setTimeout(release, LOG_TIMEOUT_MS);
   void prisma.qrScan
     .create({ data })
     .catch(() => {}) // best-effort: a logging failure must be invisible to visitors
     .finally(() => {
-      clearTimeout(timer);
-      release();
+      inflight--;
     });
 }

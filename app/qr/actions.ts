@@ -32,23 +32,35 @@ const EXT: Record<string, string> = {
 };
 
 /** Every write re-checks access (server actions aren't covered by the layout gate). */
-async function requireQr(): Promise<{ user: AppUser } | { error: QrActionResult }> {
+async function requireQr(): Promise<
+  { user: AppUser } | { error: QrActionResult }
+> {
   const user = await getCurrentUser();
   if (!canAccessQr(user)) {
-    return { error: { ok: false, message: "You don't have access to the QR module." } };
+    return {
+      error: { ok: false, message: "You don't have access to the QR module." },
+    };
   }
   return { user: user! };
 }
 
 function isUniqueViolation(e: unknown): boolean {
-  return !!e && typeof e === "object" && "code" in e && (e as { code?: unknown }).code === "P2002";
+  return (
+    !!e &&
+    typeof e === "object" &&
+    "code" in e &&
+    (e as { code?: unknown }).code === "P2002"
+  );
 }
 
 /** A fresh code not already in the DB (the unique constraint is the real guard). */
 async function mintCode(): Promise<string> {
   for (let i = 0; i < 6; i++) {
     const code = generateCode(8);
-    const taken = await prisma.qrCode.findUnique({ where: { code }, select: { id: true } });
+    const taken = await prisma.qrCode.findUnique({
+      where: { code },
+      select: { id: true },
+    });
     if (!taken) return code;
   }
   return generateCode(12); // astronomically unlikely to collide
@@ -59,7 +71,9 @@ async function mintCode(): Promise<string> {
  * uploaded file via local storage, and writes the QrCode row. On any failure the
  * uploaded file is cleaned up. Shared pool, so createdById is only for audit.
  */
-export async function createQrCode(formData: FormData): Promise<QrActionResult> {
+export async function createQrCode(
+  formData: FormData,
+): Promise<QrActionResult> {
   const gate = await requireQr();
   if ("error" in gate) return gate.error;
   const { user } = gate;
@@ -67,22 +81,33 @@ export async function createQrCode(formData: FormData): Promise<QrActionResult> 
   const type = String(formData.get("type") ?? "").toUpperCase();
   const title = String(formData.get("title") ?? "").trim();
   if (!title) return { ok: false, message: "A title is required." };
-  if (!["URL", "PDF", "IMAGE"].includes(type)) return { ok: false, message: "Choose a QR type." };
+  if (!["URL", "PDF", "IMAGE"].includes(type))
+    return { ok: false, message: "Choose a QR type." };
 
   let targetUrl: string | null = null;
   let fileData: { buf: Buffer; ext: string; name: string } | null = null;
 
   if (type === "URL") {
     targetUrl = normalizeTargetUrl(String(formData.get("targetUrl") ?? ""));
-    if (!targetUrl) return { ok: false, message: "Enter a valid http(s) link." };
+    if (!targetUrl)
+      return { ok: false, message: "Enter a valid http(s) link." };
   } else {
     const file = formData.get("file");
-    if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Choose a file to upload." };
-    const okType = type === "PDF" ? file.type === PDF_MIME : IMG_MIME.includes(file.type);
+    if (!(file instanceof File) || file.size === 0)
+      return { ok: false, message: "Choose a file to upload." };
+    const okType =
+      type === "PDF" ? file.type === PDF_MIME : IMG_MIME.includes(file.type);
     if (!okType) {
-      return { ok: false, message: type === "PDF" ? "Upload a PDF file." : "Upload a PNG, JPG or WebP image." };
+      return {
+        ok: false,
+        message:
+          type === "PDF"
+            ? "Upload a PDF file."
+            : "Upload a PNG, JPG or WebP image.",
+      };
     }
-    if (file.size > FILE_MAX_BYTES) return { ok: false, message: "File is too large (max 8 MB)." };
+    if (file.size > FILE_MAX_BYTES)
+      return { ok: false, message: "File is too large (max 8 MB)." };
     fileData = {
       buf: Buffer.from(await file.arrayBuffer()),
       ext: EXT[file.type] ?? "bin",
@@ -119,27 +144,40 @@ export async function createQrCode(formData: FormData): Promise<QrActionResult> 
     });
 
     await logAudit("qr.create", title, { code, type });
-    invalidateQrCache();
+    invalidateQrCache(code);
     revalidatePath("/qr");
     return { ok: true, id: row.id };
   } catch (e) {
     if (uploaded) await deleteObject(uploaded.key).catch(() => {});
-    if (isUniqueViolation(e)) return { ok: false, message: "Code collision — please try again." };
-    return { ok: false, message: "Could not create the QR code — please try again." };
+    if (isUniqueViolation(e))
+      return { ok: false, message: "Code collision — please try again." };
+    return {
+      ok: false,
+      message: "Could not create the QR code — please try again.",
+    };
   }
 }
 
 /** Activate / pause a code (a paused code's /q/<code> returns 404). */
-export async function setQrActive(id: string, active: boolean): Promise<QrActionResult> {
+export async function setQrActive(
+  id: string,
+  active: boolean,
+): Promise<QrActionResult> {
   const gate = await requireQr();
   if ("error" in gate) return gate.error;
+  let code: string;
   try {
-    await prisma.qrCode.update({ where: { id }, data: { isActive: active } });
+    const row = await prisma.qrCode.update({
+      where: { id },
+      data: { isActive: active },
+      select: { code: true },
+    });
+    code = row.code;
   } catch {
     return { ok: false, message: "Could not update the code." };
   }
   await logAudit("qr.set_active", id, { active });
-  invalidateQrCache();
+  invalidateQrCache(code);
   revalidatePath("/qr");
   revalidatePath(`/qr/${id}`);
   return { ok: true };
@@ -149,12 +187,15 @@ export async function setQrActive(id: string, active: boolean): Promise<QrAction
 export async function deleteQrCode(id: string): Promise<QrActionResult> {
   const gate = await requireQr();
   if ("error" in gate) return gate.error;
-  const row = await prisma.qrCode.findUnique({ where: { id }, select: { fileKey: true, title: true } });
+  const row = await prisma.qrCode.findUnique({
+    where: { id },
+    select: { fileKey: true, title: true, code: true },
+  });
   if (!row) return { ok: false, message: "QR code not found." };
   await prisma.qrCode.delete({ where: { id } });
   if (row.fileKey) await deleteObject(row.fileKey).catch(() => {});
   await logAudit("qr.delete", row.title, { id });
-  invalidateQrCache();
+  invalidateQrCache(row.code);
   revalidatePath("/qr");
   return { ok: true };
 }
