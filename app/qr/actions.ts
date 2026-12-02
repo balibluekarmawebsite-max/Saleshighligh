@@ -8,6 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { type AppUser, canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import { generateCode, normalizeTargetUrl } from "@/lib/qr/code";
+import { invalidateQrCache } from "@/lib/qr/resolve";
 import { deleteObject, uploadObject } from "@/lib/storage";
 
 export interface QrActionResult {
@@ -118,6 +119,7 @@ export async function createQrCode(formData: FormData): Promise<QrActionResult> 
     });
 
     await logAudit("qr.create", title, { code, type });
+    invalidateQrCache();
     revalidatePath("/qr");
     return { ok: true, id: row.id };
   } catch (e) {
@@ -137,6 +139,7 @@ export async function setQrActive(id: string, active: boolean): Promise<QrAction
     return { ok: false, message: "Could not update the code." };
   }
   await logAudit("qr.set_active", id, { active });
+  invalidateQrCache();
   revalidatePath("/qr");
   revalidatePath(`/qr/${id}`);
   return { ok: true };
@@ -151,6 +154,7 @@ export async function deleteQrCode(id: string): Promise<QrActionResult> {
   await prisma.qrCode.delete({ where: { id } });
   if (row.fileKey) await deleteObject(row.fileKey).catch(() => {});
   await logAudit("qr.delete", row.title, { id });
+  invalidateQrCache();
   revalidatePath("/qr");
   return { ok: true };
 }

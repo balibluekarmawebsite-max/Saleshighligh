@@ -35,7 +35,25 @@ echo "[3/5] prisma migrate deploy"
 npx prisma migrate deploy
 
 echo "[4/5] next build (the running server keeps serving until the restart)"
+# Pin the Next build id to the deployed commit so an unchanged redeploy reuses the
+# same chunk / server-action ids — this is what stops the "Loading chunk failed" /
+# "Failed to find Server Action" errors that hit tabs opened before a deploy.
+export SOURCE_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo "")"
+echo "    build id = ${SOURCE_COMMIT:-<next default>}"
+
+# Keep the PREVIOUS build's client chunks so a browser tab opened before this
+# deploy can still fetch its assets during the rollover (new build writes new
+# hashes; old tabs still ask for the old ones). We snapshot, build, then merge the
+# old files back WITHOUT clobbering any new ones.
+rm -rf .next-prev-static 2>/dev/null || true
+if [ -d .next/static ]; then cp -a .next/static .next-prev-static || true; fi
+
 npm run build
+
+if [ -d .next-prev-static ]; then
+  cp -rn .next-prev-static/. .next/static/ 2>/dev/null || true
+  rm -rf .next-prev-static 2>/dev/null || true
+fi
 
 echo "[5/5] restart on :$PORT"
 # Stop the process this script started last time (exact PID), then free the port

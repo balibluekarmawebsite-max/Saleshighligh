@@ -1,7 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { prisma } from "@/lib/prisma";
-import { parseScan } from "@/lib/qr/scan";
+import { logScanBestEffort, resolveQrTarget } from "@/lib/qr/resolve";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,32 +8,26 @@ export const runtime = "nodejs";
 /**
  * Public dynamic-QR scan endpoint: /q/<code>.
  *
- * Looks up the active code and 302-redirects to its target (a URL, or a hosted
- * PDF/image under /uploads). This route is excluded from auth in middleware.ts
- * so printed codes resolve without a login. Scan logging (device + geo) lands in
- * Phase 3; Phase 1 just makes the redirect work.
+ * Resolves the active code (memory-cached — see lib/qr/resolve.ts) and
+ * 302-redirects to its target (a URL, or a hosted PDF/image under /uploads).
+ * Excluded from auth in middleware.ts so printed codes resolve without a login.
+ *
+ * Kept deliberately light: a cached lookup (no DB on the hot path) plus a bounded,
+ * best-effort scan log that never blocks or breaks the redirect. The redirect
+ * itself is a bodyless 302, so a scan is as cheap as the origin can serve.
  */
 export async function GET(req: NextRequest, { params }: { params: { code: string } }) {
   const code = params.code?.trim();
   if (!code) return new NextResponse("Not found", { status: 404 });
 
-  const qr = await prisma.qrCode.findUnique({ where: { code } });
-  if (!qr || !qr.isActive) {
+  const qr = await resolveQrTarget(code);
+  if (!qr || !qr.isActive || !qr.target) {
     return new NextResponse("This QR code is not available.", { status: 404 });
   }
 
-  const target = qr.type === "URL" ? qr.targetUrl : qr.fileUrl;
-  if (!target) {
-    return new NextResponse("This QR code has no target configured.", { status: 404 });
-  }
-
-  // Log the scan WITHOUT blocking the redirect: parseScan is synchronous, and the
-  // insert is fire-and-forget (best-effort — a logging failure never delays or
-  // breaks the redirect). On the long-running Node server it completes after the
-  // 302 is sent.
-  void prisma.qrScan
-    .create({ data: { qrCodeId: qr.id, ...parseScan(req.headers) } })
-    .catch(() => {});
+  // Log the scan WITHOUT blocking the redirect: bounded + best-effort, so a scan
+  // burst or a slow DB can never delay or fail the 302 the visitor is waiting on.
+  logScanBestEffort(qr.id, req.headers);
 
   // URL targets are absolute; file targets are site-relative (/uploads/…). A
   // relative Location resolves against the PUBLIC request URL the scanner hit,
@@ -42,6 +35,6 @@ export async function GET(req: NextRequest, { params }: { params: { code: string
   // internal 127.0.0.1:3000, so building an absolute URL from it would break.
   return new NextResponse(null, {
     status: 302,
-    headers: { Location: target, "Cache-Control": "no-store" },
+    headers: { Location: qr.target, "Cache-Control": "no-store" },
   });
 }

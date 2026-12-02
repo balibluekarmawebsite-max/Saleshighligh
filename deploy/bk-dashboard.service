@@ -1,27 +1,37 @@
-# systemd unit for the BK Sales Dashboard on an Ubuntu VM.
-# Install:
-#   sudo cp deploy/bk-dashboard.service /etc/systemd/system/
+# systemd unit for the BK Sales Dashboard.
+#
+# This gives the app a supervisor: if Node ever crashes (OOM, an uncaught error),
+# systemd restarts it within ~2s instead of leaving the site down — which is one
+# of the causes of the intermittent Cloudflare 520s.
+#
+# One-time install (run as root; adjust User/paths if your checkout differs):
+#   sudo cp /home/bkdash/Saleshighligh/deploy/bk-dashboard.service /etc/systemd/system/
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now bk-dashboard
-#   sudo systemctl status bk-dashboard      # check it's running
-#   journalctl -u bk-dashboard -f           # tail logs
+#   sudo systemctl status bk-dashboard        # check it's running
+#   journalctl -u bk-dashboard -f             # tail logs
 #
-# Next.js loads the project's .env automatically, so env vars live in
-# /home/ubuntu/Saleshighligh/.env (chmod 600). Adjust User/paths if different.
+# After installing, DEPLOY by: build as bkdash, then `sudo systemctl restart
+# bk-dashboard` (see deploy.sh / DEPLOY.md). Next loads the project's .env
+# automatically from WorkingDirectory, so DATABASE_URL / AUTH_SECRET / AUTH_URL /
+# NEXT_SERVER_ACTIONS_ENCRYPTION_KEY all live in /home/bkdash/Saleshighligh/.env.
 
 [Unit]
 Description=BK Sales Dashboard (Next.js)
-After=network.target
+After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=ubuntu
-WorkingDirectory=/home/ubuntu/Saleshighligh
+User=bkdash
+WorkingDirectory=/home/bkdash/Saleshighligh
 Environment=NODE_ENV=production
 Environment=PORT=3000
-ExecStart=/usr/bin/npm run start
-Restart=on-failure
-RestartSec=5
+# Login shell so the user's PATH (incl. nvm, if used) resolves `npm` the same way
+# the manual deploy does.
+ExecStart=/bin/bash -lc 'npm run start'
+Restart=always
+RestartSec=2
+TimeoutStartSec=30
 
 [Install]
 WantedBy=multi-user.target

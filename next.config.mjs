@@ -1,6 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // A build id keyed to the deployed commit. Two builds of the SAME commit get
+  // the SAME id, so a plain redeploy no longer invalidates every open tab's
+  // cached chunks and server-action ids — which is what produced the
+  // "Loading chunk failed" / "Failed to find Server Action" errors after a
+  // deploy. deploy.sh exports SOURCE_COMMIT before `next build`; when it's unset
+  // (local dev) Next falls back to its own random id.
+  generateBuildId: async () => process.env.SOURCE_COMMIT || null,
   // react-simple-maps (and its d3 deps) ship ESM; transpile for the bundler.
   transpilePackages: ["react-simple-maps", "d3-geo", "d3-array", "d3-scale"],
   // SheetJS (xlsx) is CommonJS; keep it external to avoid bundling issues in server components.
