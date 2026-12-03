@@ -131,6 +131,58 @@ export const MOS_MODULES: MosModule[] = [
   },
 ];
 
+// ── Budget ──────────────────────────────────────────────────────────────────
+
+export interface MosBudgetRow {
+  label: string;
+  planned: number; // IDR
+  spent: number; // IDR
+}
+export interface MosBudgetMonth {
+  month: string;
+  planned: number; // IDR
+  spent: number; // IDR
+}
+export interface MosBudget {
+  totalPlanned: number;
+  totalSpent: number;
+  byChannel: MosBudgetRow[];
+  byUnit: MosBudgetRow[];
+  byMonth: MosBudgetMonth[];
+}
+
+// ── Projects ────────────────────────────────────────────────────────────────
+
+/** The marketing project pipeline — 11 stages, brief → closed. */
+export const MOS_STAGES = [
+  "Brief",
+  "Concept",
+  "Approval",
+  "Design",
+  "Copy",
+  "Review",
+  "Revisions",
+  "Scheduling",
+  "Live",
+  "Reporting",
+  "Closed",
+] as const;
+export type MosStage = (typeof MOS_STAGES)[number];
+
+export type MosPriority = "High" | "Medium" | "Low";
+export type MosStatus = "On track" | "At risk" | "Blocked" | "Done";
+
+export interface MosProject {
+  name: string;
+  unit: string;
+  owner: string;
+  priority: MosPriority;
+  stage: MosStage;
+  status: MosStatus;
+  progress: number; // 0-100
+  due: string; // YYYY-MM-DD
+}
+
 export const MOS_DATA = {
   asOf: "December 2026",
   status: "Interactive prototype — sample data",
@@ -180,6 +232,177 @@ export const MOS_DATA = {
     dueThisWeek: 7,
     pendingApprovals: 5,
   } as MosHealth,
+
+  /** Source: Meta Ads API + Google Ads API + finance. Figures in IDR. */
+  budget: {
+    totalPlanned: 260_000_000,
+    totalSpent: 214_800_000,
+    byChannel: [
+      { label: "Meta Ads", planned: 90_000_000, spent: 82_400_000 },
+      { label: "Google Ads", planned: 85_000_000, spent: 71_900_000 },
+      { label: "Influencers", planned: 40_000_000, spent: 33_500_000 },
+      { label: "Content / Production", planned: 25_000_000, spent: 16_200_000 },
+      { label: "Events", planned: 20_000_000, spent: 10_800_000 },
+    ],
+    byUnit: [
+      { label: "Hotels", planned: 120_000_000, spent: 101_200_000 },
+      { label: "Restaurants", planned: 70_000_000, spent: 58_600_000 },
+      { label: "Spa", planned: 45_000_000, spent: 38_900_000 },
+      { label: "Wellness", planned: 25_000_000, spent: 16_100_000 },
+    ],
+    byMonth: [
+      { month: "Jul", planned: 240_000_000, spent: 232_000_000 },
+      { month: "Aug", planned: 250_000_000, spent: 241_000_000 },
+      { month: "Sep", planned: 245_000_000, spent: 238_000_000 },
+      { month: "Oct", planned: 255_000_000, spent: 249_000_000 },
+      { month: "Nov", planned: 260_000_000, spent: 251_000_000 },
+      { month: "Dec", planned: 260_000_000, spent: 214_800_000 },
+    ],
+  } as MosBudget,
+
+  /** Source: project database (VPS DB). */
+  projects: [
+    {
+      name: "NYE Gala Campaign — BKDS",
+      unit: "Hotels",
+      owner: "Agnes",
+      priority: "High",
+      stage: "Design",
+      status: "On track",
+      progress: 55,
+      due: "2026-12-20",
+    },
+    {
+      name: "Mudara Spa New Year Reset",
+      unit: "Spa",
+      owner: "Dewi",
+      priority: "High",
+      stage: "Live",
+      status: "On track",
+      progress: 80,
+      due: "2026-12-10",
+    },
+    {
+      name: "BKeto “Taste the Colors” Launch",
+      unit: "Restaurants",
+      owner: "Putu",
+      priority: "Medium",
+      stage: "Reporting",
+      status: "Done",
+      progress: 100,
+      due: "2026-12-01",
+    },
+    {
+      name: "Ubud Wellness Retreat Promo",
+      unit: "Wellness",
+      owner: "Kadek",
+      priority: "Medium",
+      stage: "Copy",
+      status: "At risk",
+      progress: 40,
+      due: "2026-12-18",
+    },
+    {
+      name: "Botanist Seasonal Menu Shoot",
+      unit: "Restaurants",
+      owner: "Wayan",
+      priority: "Medium",
+      stage: "Review",
+      status: "On track",
+      progress: 65,
+      due: "2026-12-15",
+    },
+    {
+      name: "Influencer Visit — Seminyak Dec",
+      unit: "Hotels",
+      owner: "Agnes",
+      priority: "High",
+      stage: "Scheduling",
+      status: "On track",
+      progress: 70,
+      due: "2026-12-12",
+    },
+    {
+      name: "Google Ads Q1 Restructure",
+      unit: "Hotels",
+      owner: "Made",
+      priority: "High",
+      stage: "Concept",
+      status: "At risk",
+      progress: 25,
+      due: "2027-01-05",
+    },
+    {
+      name: "Heiwa Spa Membership Drive",
+      unit: "Spa",
+      owner: "Dewi",
+      priority: "Low",
+      stage: "Brief",
+      status: "On track",
+      progress: 10,
+      due: "2027-01-15",
+    },
+    {
+      name: "Flying Bamboo Social Refresh",
+      unit: "Spa",
+      owner: "Kadek",
+      priority: "Low",
+      stage: "Design",
+      status: "On track",
+      progress: 45,
+      due: "2026-12-22",
+    },
+    {
+      name: "Hiiragi Omakase Campaign",
+      unit: "Restaurants",
+      owner: "Putu",
+      priority: "High",
+      stage: "Revisions",
+      status: "Blocked",
+      progress: 50,
+      due: "2026-12-14",
+    },
+    {
+      name: "BKV Village Brand Film",
+      unit: "Hotels",
+      owner: "Wayan",
+      priority: "Medium",
+      stage: "Concept",
+      status: "On track",
+      progress: 30,
+      due: "2027-01-20",
+    },
+    {
+      name: "Chinese New Year Teaser",
+      unit: "Hotels",
+      owner: "Agnes",
+      priority: "High",
+      stage: "Brief",
+      status: "On track",
+      progress: 15,
+      due: "2027-01-10",
+    },
+    {
+      name: "Email Newsletter — December",
+      unit: "Hotels",
+      owner: "Made",
+      priority: "Low",
+      stage: "Scheduling",
+      status: "On track",
+      progress: 85,
+      due: "2026-12-08",
+    },
+    {
+      name: "Spa × Hotel Bundle Promo",
+      unit: "Spa",
+      owner: "Dewi",
+      priority: "Medium",
+      stage: "Approval",
+      status: "At risk",
+      progress: 35,
+      due: "2026-12-19",
+    },
+  ] as MosProject[],
 
   modules: MOS_MODULES,
 } as const;

@@ -2,14 +2,23 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
+import { BudgetView } from "@/components/marketing-os/budget-view";
+import { ProjectsView } from "@/components/marketing-os/projects-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
 
 export const dynamic = "force-dynamic";
 
+/** Views that are fully built; others show the "next phase" placeholder. */
+const BUILT: Record<string, () => React.ReactElement> = {
+  budget: BudgetView,
+  projects: ProjectsView,
+};
+
 /**
- * Marketing OS sub-view. Phase 1 renders a tasteful placeholder for each module
- * that states its purpose and the live source it will read from; the full
- * interactive views land in later phases. An unknown view 404s.
+ * Marketing OS sub-view. Built modules (budget, projects, …) render their real
+ * view from the shared sample data layer; the rest show a tasteful placeholder
+ * that states their purpose and the live source they will read from. An unknown
+ * view 404s.
  */
 export default function MarketingOsView({
   params,
@@ -20,9 +29,14 @@ export default function MarketingOsView({
   if (!mod) notFound();
 
   const Icon = mod.icon;
+  const Built = BUILT[mod.view];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div
+      className={
+        Built ? "mx-auto max-w-6xl space-y-6" : "mx-auto max-w-4xl space-y-6"
+      }
+    >
       <div>
         <Link
           href="/marketing-os"
@@ -39,20 +53,32 @@ export default function MarketingOsView({
         <p className="mt-1 text-sm text-muted-foreground">{mod.blurb}</p>
       </div>
 
-      <div className="rounded-card border border-dashed border-glass-border bg-glass-strong p-8 text-center shadow-soft backdrop-blur">
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[hsl(var(--brand-gold))]/15 text-[hsl(var(--gold-ink))]">
-          <Sparkles className="h-5 w-5" />
-        </span>
-        <p className="mt-3 text-sm font-semibold text-foreground">
-          This view lands in the next phase
+      {Built ? (
+        <Built />
+      ) : (
+        <div className="rounded-card border border-dashed border-glass-border bg-glass-strong p-8 text-center shadow-soft backdrop-blur">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[hsl(var(--brand-gold))]/15 text-[hsl(var(--gold-ink))]">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-foreground">
+            This view lands in the next phase
+          </p>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+            The layout and navigation are in place. When built, it will read
+            from{" "}
+            <span className="font-medium text-foreground">{mod.source}</span> —
+            until then the Marketing OS foundation (access, menu and the shared
+            data layer) is live and ready to render it.
+          </p>
+        </div>
+      )}
+
+      {Built && (
+        <p className="text-xs text-muted-foreground">
+          Sample data · live source:{" "}
+          <span className="font-medium text-foreground">{mod.source}</span>.
         </p>
-        <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-          The layout and navigation are in place. When built, it will read from{" "}
-          <span className="font-medium text-foreground">{mod.source}</span> —
-          until then the Marketing OS foundation (access, menu and the shared
-          data layer) is live and ready to render it.
-        </p>
-      </div>
+      )}
     </div>
   );
 }
