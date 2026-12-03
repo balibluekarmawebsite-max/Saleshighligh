@@ -54,7 +54,7 @@ function Chip({ label, className }: { label: string; className: string }) {
 
 export function ProjectsView() {
   const projects = MOS_DATA.projects;
-  const now = new Date();
+  const now = new Date(MOS_DATA.asOfDate);
   const counts = STATUS_ORDER.map((s) => ({
     status: s,
     n: projects.filter((p) => p.status === s).length,

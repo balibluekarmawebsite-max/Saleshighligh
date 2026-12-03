@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
 import { BudgetView } from "@/components/marketing-os/budget-view";
+import { CalendarView } from "@/components/marketing-os/calendar-view";
+import { DeadlinesView } from "@/components/marketing-os/deadlines-view";
 import { ProjectsView } from "@/components/marketing-os/projects-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
 
@@ -12,6 +14,8 @@ export const dynamic = "force-dynamic";
 const BUILT: Record<string, () => React.ReactElement> = {
   budget: BudgetView,
   projects: ProjectsView,
+  calendar: CalendarView,
+  deadlines: DeadlinesView,
 };
 
 /**

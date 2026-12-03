@@ -183,8 +183,38 @@ export interface MosProject {
   due: string; // YYYY-MM-DD
 }
 
+// ── Calendar ────────────────────────────────────────────────────────────────
+
+export type MosEventType =
+  "Content" | "Campaign" | "Event" | "Influencer" | "Holiday" | "Deadline";
+
+export interface MosEvent {
+  date: string; // YYYY-MM-DD
+  title: string;
+  type: MosEventType;
+  unit?: string;
+}
+
+// ── Deadlines & follow-ups ──────────────────────────────────────────────────
+
+export interface MosDeadline {
+  task: string;
+  project: string;
+  owner: string;
+  due: string; // YYYY-MM-DD
+}
+
+export interface MosFollowup {
+  item: string;
+  owner: string;
+  waitingOn: string;
+  since: string; // YYYY-MM-DD
+}
+
 export const MOS_DATA = {
   asOf: "December 2026",
+  /** Fixed "today" for the prototype so derived buckets stay stable over time. */
+  asOfDate: "2026-12-08",
   status: "Interactive prototype — sample data",
 
   /** Source: Ads dashboards + VHP revenue export. */
@@ -403,6 +433,182 @@ export const MOS_DATA = {
       due: "2026-12-19",
     },
   ] as MosProject[],
+
+  /** Source: content calendar / scheduler. */
+  calendar: [
+    {
+      date: "2026-12-01",
+      title: "BKeto “Taste the Colors” launch",
+      type: "Campaign",
+      unit: "Restaurants",
+    },
+    {
+      date: "2026-12-02",
+      title: "Holiday gift-guide post",
+      type: "Content",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-05",
+      title: "Influencer visit — @baligram",
+      type: "Influencer",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-06",
+      title: "December newsletter send",
+      type: "Deadline",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-08",
+      title: "Mudara NY Reset goes live",
+      type: "Campaign",
+      unit: "Spa",
+    },
+    {
+      date: "2026-12-10",
+      title: "Reel — Flying Bamboo ritual",
+      type: "Content",
+      unit: "Spa",
+    },
+    {
+      date: "2026-12-12",
+      title: "Seminyak influencer shoot",
+      type: "Event",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-14",
+      title: "Hiiragi Omakase assets due",
+      type: "Deadline",
+      unit: "Restaurants",
+    },
+    {
+      date: "2026-12-15",
+      title: "Botanist seasonal menu shoot",
+      type: "Event",
+      unit: "Restaurants",
+    },
+    {
+      date: "2026-12-18",
+      title: "Wellness retreat promo copy due",
+      type: "Deadline",
+      unit: "Wellness",
+    },
+    {
+      date: "2026-12-20",
+      title: "NYE Gala campaign assets due",
+      type: "Deadline",
+      unit: "Hotels",
+    },
+    { date: "2026-12-24", title: "Christmas Eve", type: "Holiday" },
+    { date: "2026-12-25", title: "Christmas Day", type: "Holiday" },
+    {
+      date: "2026-12-26",
+      title: "Boxing Day promo post",
+      type: "Content",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-28",
+      title: "NYE countdown teaser",
+      type: "Campaign",
+      unit: "Hotels",
+    },
+    {
+      date: "2026-12-31",
+      title: "New Year’s Eve Gala",
+      type: "Event",
+      unit: "Hotels",
+    },
+  ] as MosEvent[],
+
+  /** Source: derived from project deadlines + task states. */
+  deadlines: [
+    {
+      task: "Approve NYE Gala key visual",
+      project: "NYE Gala Campaign — BKDS",
+      owner: "Agnes",
+      due: "2026-12-05",
+    },
+    {
+      task: "Send December newsletter",
+      project: "Email Newsletter — December",
+      owner: "Made",
+      due: "2026-12-06",
+    },
+    {
+      task: "Finalise Omakase shot list",
+      project: "Hiiragi Omakase Campaign",
+      owner: "Putu",
+      due: "2026-12-07",
+    },
+    {
+      task: "Publish Mudara NY Reset",
+      project: "Mudara Spa New Year Reset",
+      owner: "Dewi",
+      due: "2026-12-08",
+    },
+    {
+      task: "Confirm influencer itinerary",
+      project: "Influencer Visit — Seminyak Dec",
+      owner: "Agnes",
+      due: "2026-12-09",
+    },
+    {
+      task: "Shoot Botanist seasonal menu",
+      project: "Botanist Seasonal Menu Shoot",
+      owner: "Wayan",
+      due: "2026-12-12",
+    },
+    {
+      task: "Deliver Omakase assets",
+      project: "Hiiragi Omakase Campaign",
+      owner: "Putu",
+      due: "2026-12-14",
+    },
+    {
+      task: "Copy for wellness retreat promo",
+      project: "Ubud Wellness Retreat Promo",
+      owner: "Kadek",
+      due: "2026-12-18",
+    },
+    {
+      task: "NYE Gala assets to print",
+      project: "NYE Gala Campaign — BKDS",
+      owner: "Agnes",
+      due: "2026-12-20",
+    },
+    {
+      task: "Kick off Chinese New Year teaser",
+      project: "Chinese New Year Teaser",
+      owner: "Agnes",
+      due: "2027-01-10",
+    },
+  ] as MosDeadline[],
+
+  /** Source: project / task states — items blocked on someone else. */
+  followups: [
+    {
+      item: "Finance sign-off — NYE Gala budget",
+      owner: "Agnes",
+      waitingOn: "Finance",
+      since: "2026-12-04",
+    },
+    {
+      item: "Vendor quote — gala AV & staging",
+      owner: "Made",
+      waitingOn: "Vendor",
+      since: "2026-12-05",
+    },
+    {
+      item: "Legal review — influencer contract",
+      owner: "Dewi",
+      waitingOn: "Legal",
+      since: "2026-12-06",
+    },
+  ] as MosFollowup[],
 
   modules: MOS_MODULES,
 } as const;
