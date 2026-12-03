@@ -2,8 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
+import { ApprovalsView } from "@/components/marketing-os/approvals-view";
 import { BudgetView } from "@/components/marketing-os/budget-view";
 import { CalendarView } from "@/components/marketing-os/calendar-view";
+import { ContentView } from "@/components/marketing-os/content-view";
 import { DeadlinesView } from "@/components/marketing-os/deadlines-view";
 import { ProjectsView } from "@/components/marketing-os/projects-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
@@ -16,6 +18,8 @@ const BUILT: Record<string, () => React.ReactElement> = {
   projects: ProjectsView,
   calendar: CalendarView,
   deadlines: DeadlinesView,
+  content: ContentView,
+  approvals: ApprovalsView,
 };
 
 /**

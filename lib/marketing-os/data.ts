@@ -211,6 +211,34 @@ export interface MosFollowup {
   since: string; // YYYY-MM-DD
 }
 
+// ── Content pipeline (Kanban) ───────────────────────────────────────────────
+
+export const MOS_CONTENT_STAGES = ["Idea", "In Progress", "Review", "Scheduled", "Published"] as const;
+export type MosContentStage = (typeof MOS_CONTENT_STAGES)[number];
+export type MosPlatform = "Instagram" | "Facebook" | "TikTok" | "YouTube" | "Blog";
+
+export interface MosContent {
+  title: string;
+  platform: MosPlatform;
+  unit: string;
+  owner: string;
+  stage: MosContentStage;
+}
+
+// ── Approvals ───────────────────────────────────────────────────────────────
+
+export type MosApprovalType = "Creative" | "Budget" | "Copy" | "Vendor";
+export type MosApprovalStatus = "Pending" | "Approved" | "Changes requested";
+
+export interface MosApproval {
+  title: string;
+  type: MosApprovalType;
+  requestedBy: string;
+  submitted: string; // YYYY-MM-DD
+  status: MosApprovalStatus;
+  note?: string;
+}
+
 export const MOS_DATA = {
   asOf: "December 2026",
   /** Fixed "today" for the prototype so derived buckets stay stable over time. */
@@ -609,6 +637,35 @@ export const MOS_DATA = {
       since: "2026-12-06",
     },
   ] as MosFollowup[],
+
+  /** Source: content calendar / scheduler. */
+  content: [
+    { title: "NYE countdown Reel series", platform: "Instagram", unit: "Hotels", owner: "Agnes", stage: "Idea" },
+    { title: "Spa winter ritual carousel", platform: "Instagram", unit: "Spa", owner: "Dewi", stage: "Idea" },
+    { title: "Chef's table teaser", platform: "TikTok", unit: "Restaurants", owner: "Putu", stage: "Idea" },
+    { title: "Taste the Colors photo set", platform: "Instagram", unit: "Restaurants", owner: "Wayan", stage: "In Progress" },
+    { title: "Mudara NY Reset promo video", platform: "YouTube", unit: "Spa", owner: "Dewi", stage: "In Progress" },
+    { title: "Holiday gift-guide blog", platform: "Blog", unit: "Hotels", owner: "Made", stage: "In Progress" },
+    { title: "Seminyak sunset Reel", platform: "Instagram", unit: "Hotels", owner: "Agnes", stage: "Review" },
+    { title: "Flying Bamboo ritual Short", platform: "YouTube", unit: "Spa", owner: "Kadek", stage: "Review" },
+    { title: "December newsletter", platform: "Blog", unit: "Hotels", owner: "Made", stage: "Scheduled" },
+    { title: "Boxing Day promo post", platform: "Facebook", unit: "Hotels", owner: "Agnes", stage: "Scheduled" },
+    { title: "Botanist menu reveal", platform: "Instagram", unit: "Restaurants", owner: "Wayan", stage: "Scheduled" },
+    { title: "Taste the Colors launch post", platform: "Instagram", unit: "Restaurants", owner: "Putu", stage: "Published" },
+    { title: "Mudara spa feature", platform: "Facebook", unit: "Spa", owner: "Dewi", stage: "Published" },
+    { title: "Hiiragi omakase teaser", platform: "TikTok", unit: "Restaurants", owner: "Putu", stage: "Published" },
+  ] as MosContent[],
+
+  /** Source: approval service / forms. */
+  approvals: [
+    { title: "NYE Gala key visual v2", type: "Creative", requestedBy: "Agnes", submitted: "2026-12-05", status: "Pending" },
+    { title: "December paid budget — Meta +15%", type: "Budget", requestedBy: "Made", submitted: "2026-12-04", status: "Pending", note: "Rp 12.0M increase" },
+    { title: "Omakase campaign copy", type: "Copy", requestedBy: "Putu", submitted: "2026-12-06", status: "Changes requested" },
+    { title: "Gala AV vendor — Soundworks", type: "Vendor", requestedBy: "Made", submitted: "2026-12-05", status: "Pending", note: "Rp 28.0M" },
+    { title: "Spa retreat landing copy", type: "Copy", requestedBy: "Kadek", submitted: "2026-12-03", status: "Approved" },
+    { title: "Botanist menu photography", type: "Creative", requestedBy: "Wayan", submitted: "2026-12-07", status: "Pending" },
+    { title: "Influencer contract — @baligram", type: "Vendor", requestedBy: "Dewi", submitted: "2026-12-06", status: "Changes requested" },
+  ] as MosApproval[],
 
   modules: MOS_MODULES,
 } as const;
