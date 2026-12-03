@@ -1,29 +1,35 @@
 import {
+  BadgeCheck,
   BarChart3,
   BedDouble,
+  Building2,
   CalendarClock,
   CalendarRange,
   Download,
   DownloadCloud,
   FileText,
   Flower2,
+  FolderKanban,
+  Images,
   LayoutDashboard,
   LineChart,
   ListChecks,
   Megaphone,
   Plus,
   QrCode,
+  Rocket,
   Settings,
   Share2,
   Table2,
   TrendingUp,
+  Users,
   UtensilsCrossed,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 
 /** The top-level projects in the app. Each has its own section menu. */
-export type ProjectKey = "sales" | "weekly" | "daily" | "qr";
+export type ProjectKey = "sales" | "weekly" | "daily" | "qr" | "mos";
 
 export interface ProjectDef {
   key: ProjectKey;
@@ -34,9 +40,20 @@ export interface ProjectDef {
 }
 
 export const PROJECTS: ProjectDef[] = [
-  { key: "sales", label: "Sales Highlight", href: "/dashboard", icon: BarChart3 },
-  { key: "weekly", label: "Weekly Reports", href: "/weekly", icon: CalendarRange },
+  {
+    key: "sales",
+    label: "Sales Highlight",
+    href: "/dashboard",
+    icon: BarChart3,
+  },
+  {
+    key: "weekly",
+    label: "Weekly Reports",
+    href: "/weekly",
+    icon: CalendarRange,
+  },
   { key: "daily", label: "Daily Report", href: "/daily", icon: CalendarClock },
+  { key: "mos", label: "Marketing OS", href: "/marketing-os", icon: Rocket },
   { key: "qr", label: "QR Codes", href: "/qr", icon: QrCode },
 ];
 
@@ -44,6 +61,7 @@ export const PROJECTS: ProjectDef[] = [
 export function projectForPath(pathname: string): ProjectKey {
   if (pathname.startsWith("/weekly")) return "weekly";
   if (pathname.startsWith("/daily")) return "daily";
+  if (pathname.startsWith("/marketing-os")) return "mos";
   if (pathname.startsWith("/qr")) return "qr";
   return "sales";
 }
@@ -86,7 +104,12 @@ export const DASHBOARD_NAV: DashNavItem[] = [
 export const WEEKLY_NAV: DashNavItem[] = [
   { label: "Dashboard", href: "dashboard", icon: LayoutDashboard },
   { label: "Trends", href: "trends", icon: LineChart },
-  { label: "Weekly Reports", href: "reports", icon: FileText, aliases: ["editor"] },
+  {
+    label: "Weekly Reports",
+    href: "reports",
+    icon: FileText,
+    aliases: ["editor"],
+  },
   { label: "Budget & Last Year", href: "baseline", icon: Wallet },
   { label: "Request Scrape", href: "scrape", icon: DownloadCloud },
   { label: "Export Center", href: "export", icon: Download },
@@ -105,6 +128,21 @@ export const DAILY_NAV: DashNavItem[] = [
 export const QR_NAV: DashNavItem[] = [
   { label: "All QR Codes", href: "/qr", icon: QrCode },
   { label: "Create QR", href: "/qr/new", icon: Plus },
+];
+
+// ─── Marketing OS (flat area; hrefs are ABSOLUTE, not property/period scoped) ──
+
+export const MOS_NAV: DashNavItem[] = [
+  { label: "Home", href: "/marketing-os", icon: LayoutDashboard },
+  { label: "Calendar", href: "/marketing-os/calendar", icon: CalendarRange },
+  { label: "Projects", href: "/marketing-os/projects", icon: FolderKanban },
+  { label: "Deadlines", href: "/marketing-os/deadlines", icon: CalendarClock },
+  { label: "Team Workload", href: "/marketing-os/workload", icon: Users },
+  { label: "Budget", href: "/marketing-os/budget", icon: Wallet },
+  { label: "Content Pipeline", href: "/marketing-os/content", icon: Images },
+  { label: "Approvals", href: "/marketing-os/approvals", icon: BadgeCheck },
+  { label: "Business Units", href: "/marketing-os/units", icon: Building2 },
+  { label: "Asset Library", href: "/marketing-os/assets", icon: ListChecks },
 ];
 
 export interface AdminNavItem {
@@ -129,7 +167,11 @@ export const ADMIN_NAV: AdminNavItem[] = [
 // ─── Sales Highlight hrefs + titles ─────────────────────────────────────────
 
 /** Build an absolute Sales Highlight href from a property, period and relative path. */
-export function dashHref(property: string, period: string, rel: string): string {
+export function dashHref(
+  property: string,
+  period: string,
+  rel: string,
+): string {
   const base = `/dashboard/${property}/${period}`;
   return rel ? `${base}/${rel}` : base;
 }
@@ -148,7 +190,11 @@ export function sectionTitle(rel: string): string {
 // ─── Weekly Reports hrefs + titles ──────────────────────────────────────────
 
 /** Build an absolute Weekly Reports href from a property, week id and relative path. */
-export function weeklyHref(property: string, week: string, rel: string): string {
+export function weeklyHref(
+  property: string,
+  week: string,
+  rel: string,
+): string {
   const base = `/weekly/${property}/${week}`;
   return rel ? `${base}/${rel}` : base;
 }
@@ -167,14 +213,20 @@ export function weeklySectionTitle(rel: string): string {
 // ─── Daily Report hrefs + titles ────────────────────────────────────────────
 
 /** Build an absolute Daily Report href from a property, snapshot month and relative path. */
-export function dailyHref(property: string, month: string, rel: string): string {
+export function dailyHref(
+  property: string,
+  month: string,
+  rel: string,
+): string {
   const base = `/daily/${property}/${month}`;
   return rel ? `${base}/${rel}` : base;
 }
 
 /** Human title for a Daily Report section, given the path relative to the month root. */
 export function dailySectionTitle(rel: string): string {
-  return DAILY_NAV.find((item) => item.href === rel)?.label ?? "Occupancy Pick-Up";
+  return (
+    DAILY_NAV.find((item) => item.href === rel)?.label ?? "Occupancy Pick-Up"
+  );
 }
 
 // ─── QR Codes titles ────────────────────────────────────────────────────────
@@ -184,4 +236,16 @@ export function qrSectionTitle(pathname: string): string {
   if (pathname === "/qr/new") return "Create QR Code";
   if (pathname.startsWith("/qr/") && pathname !== "/qr") return "QR Code";
   return "QR Codes";
+}
+
+// ─── Marketing OS titles ────────────────────────────────────────────────────
+
+/** Human title for a Marketing OS page, derived from the absolute pathname. */
+export function mosSectionTitle(pathname: string): string {
+  const exact = MOS_NAV.find((i) => i.href === pathname);
+  if (exact) return exact.label;
+  const sub = MOS_NAV.find(
+    (i) => i.href !== "/marketing-os" && pathname.startsWith(`${i.href}/`),
+  );
+  return sub?.label ?? "Marketing OS";
 }

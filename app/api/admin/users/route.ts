@@ -17,7 +17,7 @@ export async function GET() {
   if ("response" in guard) return guard.response;
   const users = await prisma.user.findMany({
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, email: true, role: true, assignedProperties: true, canManageQr: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, assignedProperties: true, canManageQr: true, canAccessMarketingOs: true, createdAt: true },
   });
   return Response.json({ users });
 }
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   const guard = await requireRole(["ADMIN"]);
   if ("response" in guard) return guard.response;
 
-  const body = (await req.json().catch(() => ({}))) as { email?: string; name?: string; password?: string; role?: string; assignedProperties?: string[]; canManageQr?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { email?: string; name?: string; password?: string; role?: string; assignedProperties?: string[]; canManageQr?: boolean; canAccessMarketingOs?: boolean };
   const email = (body.email ?? "").toLowerCase().trim();
   const password = body.password ?? "";
   const role = (ROLES.includes(body.role as UserRole) ? body.role : "VIEWER") as UserRole;
@@ -40,11 +40,12 @@ export async function POST(req: NextRequest) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   const canManageQr = body.canManageQr === true;
+  const canAccessMarketingOs = body.canAccessMarketingOs === true;
   const user = await prisma.user.create({
-    data: { email, name: body.name ?? null, passwordHash, role, assignedProperties, canManageQr },
+    data: { email, name: body.name ?? null, passwordHash, role, assignedProperties, canManageQr, canAccessMarketingOs },
     select: { id: true, email: true, role: true },
   });
-  await logAudit("user.create", email, { role, assignedProperties, canManageQr });
+  await logAudit("user.create", email, { role, assignedProperties, canManageQr, canAccessMarketingOs });
   return Response.json({ ok: true, user });
 }
 
@@ -53,16 +54,17 @@ export async function PATCH(req: NextRequest) {
   const guard = await requireRole(["ADMIN"]);
   if ("response" in guard) return guard.response;
 
-  const body = (await req.json().catch(() => ({}))) as { id?: string; role?: string; assignedProperties?: string[]; password?: string; canManageQr?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { id?: string; role?: string; assignedProperties?: string[]; password?: string; canManageQr?: boolean; canAccessMarketingOs?: boolean };
   if (!body.id) return Response.json({ error: "id is required." }, { status: 400 });
 
-  const data: { role?: UserRole; assignedProperties?: string[]; passwordHash?: string; canManageQr?: boolean } = {};
+  const data: { role?: UserRole; assignedProperties?: string[]; passwordHash?: string; canManageQr?: boolean; canAccessMarketingOs?: boolean } = {};
   if (body.role && ROLES.includes(body.role as UserRole)) data.role = body.role as UserRole;
   if (Array.isArray(body.assignedProperties)) data.assignedProperties = body.assignedProperties.map((s) => String(s).toUpperCase());
   if (typeof body.password === "string" && body.password.length >= 8) data.passwordHash = await bcrypt.hash(body.password, 10);
   if (typeof body.canManageQr === "boolean") data.canManageQr = body.canManageQr;
+  if (typeof body.canAccessMarketingOs === "boolean") data.canAccessMarketingOs = body.canAccessMarketingOs;
 
-  const user = await prisma.user.update({ where: { id: body.id }, data, select: { id: true, email: true, role: true, assignedProperties: true, canManageQr: true } });
-  await logAudit("user.update", user.email ?? user.id, { role: user.role, assignedProperties: user.assignedProperties, canManageQr: user.canManageQr });
+  const user = await prisma.user.update({ where: { id: body.id }, data, select: { id: true, email: true, role: true, assignedProperties: true, canManageQr: true, canAccessMarketingOs: true } });
+  await logAudit("user.update", user.email ?? user.id, { role: user.role, assignedProperties: user.assignedProperties, canManageQr: user.canManageQr, canAccessMarketingOs: user.canAccessMarketingOs });
   return Response.json({ ok: true, user });
 }

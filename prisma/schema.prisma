@@ -946,6 +946,8 @@ model User {
   assignedProperties String[]  @default([])
   /// Grants access to the QR Codes module. ADMIN always has access regardless.
   canManageQr        Boolean   @default(false)
+  /// Grants access to the Marketing OS module. ADMIN always has access regardless.
+  canAccessMarketingOs Boolean @default(false)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

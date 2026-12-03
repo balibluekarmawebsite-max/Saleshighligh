@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { QrContextBar } from "@/components/qr/qr-context-bar";
-import { canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
+import { canAccessMarketingOs, canAccessQr, getCurrentUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,7 @@ export default async function QrLayout({ children }: { children: ReactNode }) {
       period=""
       userEmail={process.env.AUTH_SECRET ? (me?.email ?? null) : null}
       canQr
+      canMos={!process.env.AUTH_SECRET || canAccessMarketingOs(me)}
       header={<QrContextBar />}
     >
       {children}

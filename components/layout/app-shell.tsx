@@ -9,6 +9,7 @@ export function AppShell({
   children,
   userEmail = null,
   canQr = false,
+  canMos = false,
 }: {
   property: string;
   period: string;
@@ -16,10 +17,11 @@ export function AppShell({
   children: React.ReactNode;
   userEmail?: string | null;
   canQr?: boolean;
+  canMos?: boolean;
 }) {
   return (
     <div className="flex h-screen overflow-hidden bg-transparent">
-      <Sidebar property={property} period={period} userEmail={userEmail} canQr={canQr} />
+      <Sidebar property={property} period={period} userEmail={userEmail} canQr={canQr} canMos={canMos} />
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
         <MobileNav property={property} period={period} />

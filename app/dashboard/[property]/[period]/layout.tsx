@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { ContextBar } from "@/components/layout/context-bar";
 import {
+  canAccessMarketingOs,
   canAccessQr,
   canEditProperty,
   getCurrentUser,
@@ -22,6 +23,7 @@ export default async function DashboardLayout({
   const shell = await getShellData();
   const me = process.env.AUTH_SECRET ? await getCurrentUser() : null;
   const canQr = !process.env.AUTH_SECRET || canAccessQr(me);
+  const canMos = !process.env.AUTH_SECRET || canAccessMarketingOs(me);
   const canCreate =
     !process.env.AUTH_SECRET || canEditProperty(me, params.property);
   const validProperty =
@@ -37,6 +39,7 @@ export default async function DashboardLayout({
       period={params.period}
       userEmail={me?.email ?? null}
       canQr={canQr}
+      canMos={canMos}
       header={
         <Suspense
           fallback={

@@ -9,6 +9,7 @@ import {
   ADMIN_NAV,
   DAILY_NAV,
   DASHBOARD_NAV,
+  MOS_NAV,
   PROJECTS,
   QR_NAV,
   WEEKLY_NAV,
@@ -32,16 +33,22 @@ export function Sidebar({
   period,
   userEmail = null,
   canQr = false,
+  canMos = false,
 }: {
   property: string;
   period: string;
   userEmail?: string | null;
   canQr?: boolean;
+  canMos?: boolean;
 }) {
   const pathname = usePathname();
   const project = projectForPath(pathname);
   const isGroup = property === "GROUP";
   const isQr = project === "qr";
+  const isMos = project === "mos";
+  // QR Codes and Marketing OS are "flat" areas: their nav hrefs are absolute,
+  // not scoped to /[property]/[period]. Their home base is the project root.
+  const flatHome = isQr ? "/qr" : isMos ? "/marketing-os" : null;
 
   const base =
     project === "weekly"
@@ -49,17 +56,19 @@ export function Sidebar({
       : project === "daily"
         ? "daily"
         : "dashboard";
-  const rel = isQr ? null : currentRel(pathname, base);
+  const rel = flatHome ? null : currentRel(pathname, base);
   const navItems: DashNavItem[] = isQr
     ? QR_NAV
-    : project === "weekly"
-      ? WEEKLY_NAV
-      : project === "daily"
-        ? DAILY_NAV
-        : DASHBOARD_NAV;
+    : isMos
+      ? MOS_NAV
+      : project === "weekly"
+        ? WEEKLY_NAV
+        : project === "daily"
+          ? DAILY_NAV
+          : DASHBOARD_NAV;
   const hrefFor = (relPath: string) =>
-    isQr
-      ? relPath // QR_NAV hrefs are absolute
+    flatHome
+      ? relPath // QR_NAV / MOS_NAV hrefs are absolute
       : project === "weekly"
         ? weeklyHref(property, period, relPath)
         : project === "daily"
@@ -86,7 +95,9 @@ export function Sidebar({
         <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Projects
         </p>
-        {PROJECTS.filter((p) => p.key !== "qr" || canQr).map((p) => {
+        {PROJECTS.filter(
+          (p) => (p.key !== "qr" || canQr) && (p.key !== "mos" || canMos),
+        ).map((p) => {
           const ProjIcon = p.icon;
           const activeProj = p.key === project;
           return (
@@ -126,10 +137,11 @@ export function Sidebar({
         ) : (
           navItems.map((item) => {
             const Icon = item.icon;
-            const active = isQr
-              ? item.href === "/qr"
-                ? pathname === "/qr" ||
-                  (pathname.startsWith("/qr/") &&
+            const active = flatHome
+              ? item.href === flatHome
+                ? pathname === flatHome ||
+                  (isQr &&
+                    pathname.startsWith("/qr/") &&
                     !pathname.startsWith("/qr/new"))
                 : pathname === item.href || pathname.startsWith(`${item.href}/`)
               : rel !== null &&

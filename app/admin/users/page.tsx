@@ -11,7 +11,7 @@ export default async function UsersAdminPage() {
   }
 
   const [users, properties] = await Promise.all([
-    prisma.user.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, email: true, role: true, assignedProperties: true, canManageQr: true } }),
+    prisma.user.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, email: true, role: true, assignedProperties: true, canManageQr: true, canAccessMarketingOs: true } }),
     prisma.property.findMany({ orderBy: { code: "asc" }, select: { code: true } }),
   ]);
 

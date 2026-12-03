@@ -10,6 +10,8 @@ export interface AppUser {
   assignedProperties: string[];
   /** Per-user grant for the QR Codes module (ADMIN is always allowed anyway). */
   canManageQr: boolean;
+  /** Per-user grant for the Marketing OS module (ADMIN is always allowed anyway). */
+  canAccessMarketingOs: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface AppUser {
  */
 export async function getCurrentUser(): Promise<AppUser | null> {
   if (!process.env.AUTH_SECRET) {
-    return { id: "system", email: "system@local", name: "System", role: "ADMIN", assignedProperties: [], canManageQr: true };
+    return { id: "system", email: "system@local", name: "System", role: "ADMIN", assignedProperties: [], canManageQr: true, canAccessMarketingOs: true };
   }
   const session = await auth();
   if (!session?.user) return null;
@@ -30,6 +32,7 @@ export async function getCurrentUser(): Promise<AppUser | null> {
     role: session.user.role,
     assignedProperties: session.user.assignedProperties ?? [],
     canManageQr: session.user.canManageQr ?? false,
+    canAccessMarketingOs: session.user.canAccessMarketingOs ?? false,
   };
 }
 
@@ -69,5 +72,18 @@ export async function requireQrAccess(): Promise<Guard> {
   const user = await getCurrentUser();
   if (!user) return { response: Response.json({ error: "Not signed in." }, { status: 401 }) };
   if (!canAccessQr(user)) return { response: Response.json({ error: "No access to the QR module." }, { status: 403 }) };
+  return { user };
+}
+
+/** Effective access to the Marketing OS module: ADMIN always, else the per-user grant. */
+export function canAccessMarketingOs(user: AppUser | null): boolean {
+  return user != null && (user.role === "ADMIN" || user.canAccessMarketingOs);
+}
+
+/** Route-handler guard for the Marketing OS module: returns the user, or a 401/403 Response. */
+export async function requireMarketingOsAccess(): Promise<Guard> {
+  const user = await getCurrentUser();
+  if (!user) return { response: Response.json({ error: "Not signed in." }, { status: 401 }) };
+  if (!canAccessMarketingOs(user)) return { response: Response.json({ error: "No access to the Marketing OS module." }, { status: 403 }) };
   return { user };
 }

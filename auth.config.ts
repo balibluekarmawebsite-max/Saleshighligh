@@ -36,6 +36,7 @@ export const authConfig = {
         if (user.role) token.role = user.role;
         token.assignedProperties = user.assignedProperties ?? [];
         token.canManageQr = user.canManageQr ?? false;
+        token.canAccessMarketingOs = user.canAccessMarketingOs ?? false;
       }
       return token;
     },
@@ -45,6 +46,7 @@ export const authConfig = {
         session.user.role = (token.role as UserRole | undefined) ?? "VIEWER";
         session.user.assignedProperties = (token.assignedProperties as string[] | undefined) ?? [];
         session.user.canManageQr = (token.canManageQr as boolean | undefined) ?? false;
+        session.user.canAccessMarketingOs = (token.canAccessMarketingOs as boolean | undefined) ?? false;
       }
       return session;
     },
