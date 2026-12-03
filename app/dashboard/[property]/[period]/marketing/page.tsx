@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 
 import { RankTrendChart } from "@/components/charts/rank-trend-chart";
-import { SpendRevenueChart } from "@/components/charts/spend-revenue-chart";
+import { SpendPlatformChart } from "@/components/charts/spend-platform-chart";
+import { AdsSummaryPanel } from "@/components/dashboard/ads-summary-panel";
 import { ComingSoon } from "@/components/dashboard/coming-soon";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { ExportableCard } from "@/components/dashboard/exportable-card";
@@ -18,8 +19,18 @@ import { periodLabel } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
-const PLATFORM_LABEL: Record<string, string> = { GOOGLE: "Google", META: "Meta", OPENAI: "OpenAI", CORPORATE: "Corporate" };
-const PLATFORM_COLOR: Record<string, string> = { GOOGLE: "#0F4C5C", META: "#C9A227", OPENAI: "#10A37F", CORPORATE: "#64748B" };
+const PLATFORM_LABEL: Record<string, string> = {
+  GOOGLE: "Google",
+  META: "Meta",
+  OPENAI: "OpenAI",
+  CORPORATE: "Corporate",
+};
+const PLATFORM_COLOR: Record<string, string> = {
+  GOOGLE: "#0F4C5C",
+  META: "#C9A227",
+  OPENAI: "#10A37F",
+  CORPORATE: "#64748B",
+};
 
 export default async function MarketingPage({
   params,
@@ -27,7 +38,12 @@ export default async function MarketingPage({
   params: { property: string; period: string };
 }) {
   if (params.property === GROUP_CODE) {
-    return <ComingSoon title="Group — Digital Ads & Reputation" description="Consolidated view coming soon." />;
+    return (
+      <ComingSoon
+        title="Group — Digital Ads & Reputation"
+        description="Consolidated view coming soon."
+      />
+    );
   }
 
   const me = await getCurrentUser();
@@ -46,14 +62,15 @@ export default async function MarketingPage({
   }
 
   const ads = data.ads;
-  const totalSpend = ads?.totalSpend ?? 0;
   const spendMix = ads?.platforms ?? [];
   const fileBase = `${data.property.code}-${params.period}-marketing`;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">{data.property.name}</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+          {data.property.name}
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Digital Ads &amp; Online Reputation · {periodLabel(params.period)}
         </p>
@@ -64,7 +81,11 @@ export default async function MarketingPage({
         <>
           {canEdit && (
             <div className="flex justify-end">
-              <AdsSyncButton property={params.property} period={params.period} variant="link" />
+              <AdsSyncButton
+                property={params.property}
+                period={params.period}
+                variant="link"
+              />
             </div>
           )}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -73,10 +94,20 @@ export default async function MarketingPage({
             <StatTile
               label="ROAS"
               value={ads.roasPct !== null ? `${ads.roasPct.toFixed(0)}%` : "—"}
-              sub={ads.roasRatio !== null ? `every Rp 1 → Rp ${ads.roasRatio.toFixed(2)}` : undefined}
+              sub={
+                ads.roasRatio !== null
+                  ? `every Rp 1 → Rp ${ads.roasRatio.toFixed(2)}`
+                  : undefined
+              }
             />
-            <StatTile label="Total Clicks" value={formatNumber(ads.totalClicks)} />
+            <StatTile
+              label="Total Clicks"
+              value={formatNumber(ads.totalClicks)}
+            />
           </section>
+
+          {/* Auto-generated takeaway */}
+          <AdsSummaryPanel ads={data.ads} />
 
           {/* Platform breakdown */}
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -84,7 +115,10 @@ export default async function MarketingPage({
               <Card key={p.platform}>
                 <CardContent className="space-y-2 p-5">
                   <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PLATFORM_COLOR[p.platform] }} />
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: PLATFORM_COLOR[p.platform] }}
+                    />
                     {PLATFORM_LABEL[p.platform] ?? p.platform}
                   </p>
                   <dl className="space-y-1 text-sm">
@@ -107,53 +141,50 @@ export default async function MarketingPage({
             ))}
           </section>
 
-          {/* Charts */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <ExportableCard title="Spend by Platform" description="Share of total ad spend" fileName={`${fileBase}-spend-mix`}>
-              <div className="space-y-3">
-                <div className="flex h-5 w-full overflow-hidden rounded">
-                  {spendMix.map((p) => (
-                    <div
-                      key={p.platform}
-                      style={{ width: `${totalSpend > 0 ? (p.spend / totalSpend) * 100 : 0}%`, backgroundColor: PLATFORM_COLOR[p.platform] }}
-                      title={`${PLATFORM_LABEL[p.platform] ?? p.platform}: ${formatIDR(p.spend)}`}
-                    />
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  {spendMix.map((p) => (
-                    <span key={p.platform} className="flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PLATFORM_COLOR[p.platform] }} />
-                      {PLATFORM_LABEL[p.platform] ?? p.platform} · {formatIDR(p.spend)}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </ExportableCard>
-
-            <ExportableCard title="Spend vs Revenue" description="Ad-tracked conversion value by platform" fileName={`${fileBase}-spend-revenue`}>
-              <SpendRevenueChart data={data.spendRevenue} />
-            </ExportableCard>
-          </div>
+          {/* Spend by platform — total ad spend per platform */}
+          <ExportableCard
+            title="Spend by Platform"
+            description="Total ad spend per platform"
+            fileName={`${fileBase}-spend-mix`}
+          >
+            <SpendPlatformChart
+              data={spendMix.map((p) => ({
+                name: PLATFORM_LABEL[p.platform] ?? p.platform,
+                spend: p.spend,
+                color: PLATFORM_COLOR[p.platform] ?? "#64748B",
+              }))}
+            />
+          </ExportableCard>
         </>
       ) : (
-        <SectionCard title="Digital Ads" description="No ad data for this period">
+        <SectionCard
+          title="Digital Ads"
+          description="No ad data for this period"
+        >
           <p className="text-sm text-muted-foreground">
-            Pull this month&rsquo;s spend, ROAS and platform split straight from the ads dashboard — the same source as
-            the weekly report.
+            Pull this month&rsquo;s spend, ROAS and platform split straight from
+            the ads dashboard — the same source as the weekly report.
           </p>
           {canEdit ? (
             <div className="mt-3">
-              <AdsSyncButton property={params.property} period={params.period} />
+              <AdsSyncButton
+                property={params.property}
+                period={params.period}
+              />
             </div>
           ) : (
-            <p className="mt-2 text-xs text-muted-foreground">Ask an editor to sync, or import the ADS tab.</p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Ask an editor to sync, or import the ADS tab.
+            </p>
           )}
         </SectionCard>
       )}
 
       {/* OTA ranking */}
-      <SectionCard title="OTA Ranking Tracker" description="Current position and month-over-month movement (lower rank is better)">
+      <SectionCard
+        title="OTA Ranking Tracker"
+        description="Current position and month-over-month movement (lower rank is better)"
+      >
         <OtaRankingPanel
           property={params.property}
           period={params.period}
@@ -163,25 +194,44 @@ export default async function MarketingPage({
         />
       </SectionCard>
 
-      <ExportableCard title="12-Month Rank Trend" description="Up = better (rank number lower)" fileName={`${fileBase}-rank-trend`}>
+      <ExportableCard
+        title="12-Month Rank Trend"
+        description="Up = better (rank number lower)"
+        fileName={`${fileBase}-rank-trend`}
+      >
         {data.rankTrend.length > 1 ? (
           <RankTrendChart data={data.rankTrend} />
         ) : (
-          <p className="text-sm text-muted-foreground">Only one month of data so far — the trend appears once more periods are imported.</p>
+          <p className="text-sm text-muted-foreground">
+            Only one month of data so far — the trend appears once more periods
+            are imported.
+          </p>
         )}
       </ExportableCard>
 
       {/* Tripadvisor */}
       {data.tripadvisor && (
-        <SectionCard title="Tripadvisor" description="Hotel listing performance">
+        <SectionCard
+          title="Tripadvisor"
+          description="Hotel listing performance"
+        >
           <div className="rounded-lg bg-secondary/50 p-4">
             <p className="text-lg font-semibold text-foreground">
-              {data.tripadvisor.rank !== null ? `#${data.tripadvisor.rank}` : "—"}
+              {data.tripadvisor.rank !== null
+                ? `#${data.tripadvisor.rank}`
+                : "—"}
               {data.tripadvisor.totalInMarket !== null && (
-                <span className="font-normal text-muted-foreground"> of {formatNumber(data.tripadvisor.totalInMarket)} in {data.tripadvisor.area}</span>
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  of {formatNumber(data.tripadvisor.totalInMarket)} in{" "}
+                  {data.tripadvisor.area}
+                </span>
               )}
               {data.tripadvisor.rating !== null && (
-                <span className="font-normal text-muted-foreground"> · {data.tripadvisor.rating.toFixed(1)}/5</span>
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  · {data.tripadvisor.rating.toFixed(1)}/5
+                </span>
               )}
             </p>
           </div>
@@ -191,7 +241,9 @@ export default async function MarketingPage({
                 key={m.key}
                 label={m.label}
                 value={formatNumber(m.value)}
-                sub={m.mom !== null ? <MoMBadge value={m.mom} /> : "no prior month"}
+                sub={
+                  m.mom !== null ? <MoMBadge value={m.mom} /> : "no prior month"
+                }
               />
             ))}
           </div>
