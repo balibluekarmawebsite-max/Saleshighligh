@@ -135,6 +135,26 @@ export interface ProjectTaskRow {
   assignee: string | null;
   due: string | null;
 }
+
+export interface ProjectAttachmentRow {
+  id: string;
+  kind: "FILE" | "LINK";
+  url: string;
+  name: string;
+  mime: string | null;
+}
+export interface ProjectCommentRow {
+  id: string;
+  author: string;
+  body: string;
+  createdAt: string; // ISO
+  attachments: ProjectAttachmentRow[];
+}
+export interface ProjectThread {
+  comments: ProjectCommentRow[];
+  /** Project-level attachments (not tied to a comment). */
+  attachments: ProjectAttachmentRow[];
+}
 export interface TaskDraft {
   title: string;
   assignee: string | null;

@@ -990,10 +990,56 @@ model MarketingProject {
   createdAt    DateTime                 @default(now())
   updatedAt    DateTime                 @updatedAt
 
-  tasks ProjectTask[]
+  tasks       ProjectTask[]
+  comments    ProjectComment[]
+  attachments ProjectAttachment[]
 
   @@index([status])
   @@map("marketing_projects")
+}
+
+enum ProjectAttachmentKind {
+  FILE
+  LINK
+}
+
+/// A conversation message on a project. Author + time are kept for tracking.
+model ProjectComment {
+  id        String   @id @default(cuid())
+  projectId String
+  author    String
+  body      String
+  createdAt DateTime @default(now())
+
+  project     MarketingProject    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attachments ProjectAttachment[]
+
+  @@index([projectId])
+  @@map("project_comments")
+}
+
+/// A file or link attached to a project, or to one of its comments.
+model ProjectAttachment {
+  id         String                @id @default(cuid())
+  projectId  String
+  /// Null = attached to the project itself; set = attached to a comment.
+  commentId  String?
+  kind       ProjectAttachmentKind
+  /// Public URL (uploaded file) or the external link.
+  url        String
+  name       String
+  mime       String?
+  /// Storage key for an uploaded file, used to delete the object.
+  storageKey String?
+  uploadedBy String?
+  createdAt  DateTime              @default(now())
+
+  project MarketingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  comment ProjectComment?  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([commentId])
+  @@map("project_attachments")
 }
 
 /// A checklist task inside a project. Can be assigned to a person and ticked off.

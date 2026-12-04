@@ -29,6 +29,7 @@ import {
   UploadControls,
   type UploadImage,
 } from "@/components/sales/upload-controls";
+import { ProjectThread } from "@/components/marketing-os/project-thread";
 import { todayYmd } from "@/lib/marketing-os/calendar";
 import {
   GROUP_FIELDS,
@@ -1065,9 +1066,12 @@ function ProjectEditor({
             </div>
           ) : (
             <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
-              Save the project first to add a task checklist.
+              Save the project first to add a task checklist, conversation and
+              attachments.
             </p>
           )}
+
+          {projectId && <ProjectThread projectId={projectId} />}
           {msg && !msg.ok && (
             <p className="text-xs text-variance-negative">{msg.text}</p>
           )}

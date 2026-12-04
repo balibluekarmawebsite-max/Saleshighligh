@@ -6,6 +6,8 @@
 import { prisma } from "@/lib/prisma";
 import type {
   MarketingProjectRow,
+  ProjectAttachmentRow,
+  ProjectThread,
   ProjectTaskRow,
 } from "@/lib/marketing-os/projects";
 
@@ -72,4 +74,41 @@ export async function listProjectTasks(
     assignee: t.assignee,
     due: ymd(t.due),
   }));
+}
+
+function toAttachment(a: {
+  id: string;
+  kind: "FILE" | "LINK";
+  url: string;
+  name: string;
+  mime: string | null;
+}): ProjectAttachmentRow {
+  return { id: a.id, kind: a.kind, url: a.url, name: a.name, mime: a.mime };
+}
+
+/** The conversation + attachments for one project. */
+export async function getProjectThread(
+  projectId: string,
+): Promise<ProjectThread> {
+  const [comments, projectAttachments] = await Promise.all([
+    prisma.projectComment.findMany({
+      where: { projectId },
+      orderBy: { createdAt: "asc" },
+      include: { attachments: { orderBy: { createdAt: "asc" } } },
+    }),
+    prisma.projectAttachment.findMany({
+      where: { projectId, commentId: null },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  return {
+    comments: comments.map((c) => ({
+      id: c.id,
+      author: c.author,
+      body: c.body,
+      createdAt: c.createdAt.toISOString(),
+      attachments: c.attachments.map(toAttachment),
+    })),
+    attachments: projectAttachments.map(toAttachment),
+  };
 }
