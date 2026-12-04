@@ -8,7 +8,6 @@ import { AssetsView } from "@/components/marketing-os/assets-view";
 import { BudgetView } from "@/components/marketing-os/budget-view";
 import { ContentView } from "@/components/marketing-os/content-view";
 import { UnitsView } from "@/components/marketing-os/units-view";
-import { WorkloadView } from "@/components/marketing-os/workload-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +17,6 @@ const BUILT: Record<string, () => React.ReactElement> = {
   budget: BudgetView,
   content: ContentView,
   approvals: ApprovalsView,
-  workload: WorkloadView,
   units: UnitsView,
   assets: AssetsView,
 };

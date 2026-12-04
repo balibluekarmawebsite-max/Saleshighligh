@@ -1059,6 +1059,24 @@ model ProjectTask {
   @@map("project_tasks")
 }
 
+/// Marketing team roster + capacity for the Team Workload view. People are
+/// auto-discovered from project owners / task assignees; a row here lets you
+/// set their role, their weekly capacity (in weighted load points — a High task
+/// is 3, Medium 2, Low 1) and hide anyone no longer on the team. Keyed by the
+/// exact name used as owner / assignee elsewhere.
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  role      String?
+  /// Weekly capacity in weighted load points. Default 12.
+  capacity  Int      @default(12)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("team_members")
+}
+
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────
 
 enum UserRole {
