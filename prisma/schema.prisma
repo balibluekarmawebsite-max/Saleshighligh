@@ -926,6 +926,36 @@ model PromotionImage {
   @@map("promotion_images")
 }
 
+// ─── Marketing OS ────────────────────────────────────────────────────────────
+
+enum MarketingEventType {
+  CONTENT
+  CAMPAIGN
+  EVENT
+  INFLUENCER
+  HOLIDAY
+  DEADLINE
+}
+
+/// A single entry on the Marketing OS calendar (group-wide, not per-property):
+/// content, campaigns, events, influencer visits, holidays and deadlines on one
+/// timeline. Entered by hand, by clicking a day, or bulk-imported with AI.
+model MarketingEvent {
+  id        String             @id @default(cuid())
+  /// The day the event falls on (date only, no time).
+  date      DateTime           @db.Date
+  type      MarketingEventType @default(EVENT)
+  title     String
+  /// Optional business unit / property label (e.g. "Hotels", "Spa", "BKDS").
+  unit      String?
+  notes     String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([date])
+  @@map("marketing_events")
+}
+
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────
 
 enum UserRole {
