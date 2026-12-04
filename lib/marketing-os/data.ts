@@ -213,9 +213,16 @@ export interface MosFollowup {
 
 // ── Content pipeline (Kanban) ───────────────────────────────────────────────
 
-export const MOS_CONTENT_STAGES = ["Idea", "In Progress", "Review", "Scheduled", "Published"] as const;
+export const MOS_CONTENT_STAGES = [
+  "Idea",
+  "In Progress",
+  "Review",
+  "Scheduled",
+  "Published",
+] as const;
 export type MosContentStage = (typeof MOS_CONTENT_STAGES)[number];
-export type MosPlatform = "Instagram" | "Facebook" | "TikTok" | "YouTube" | "Blog";
+export type MosPlatform =
+  "Instagram" | "Facebook" | "TikTok" | "YouTube" | "Blog";
 
 export interface MosContent {
   title: string;
@@ -237,6 +244,49 @@ export interface MosApproval {
   submitted: string; // YYYY-MM-DD
   status: MosApprovalStatus;
   note?: string;
+}
+
+// ── Team workload ─────────────────────────────────────────────────────────────
+
+export interface MosWorkloadMember {
+  name: string;
+  role: string;
+  activeProjects: number;
+  openTasks: number;
+  /** Utilisation of available capacity this month; >100 = over capacity. */
+  capacityPct: number;
+  focus: string;
+}
+
+// ── Business units ────────────────────────────────────────────────────────────
+
+export interface MosUnitPerf {
+  unit: string;
+  revenue: number; // IDR, this month
+  target: number; // IDR, monthly target
+  bookings: number;
+  spend: number; // marketing spend, IDR
+  /** Unit revenue per Rp 1 of marketing spend. */
+  roas: number;
+}
+
+// ── Asset library ─────────────────────────────────────────────────────────────
+
+export type MosAssetKind = "Image" | "Video" | "PDF" | "Template";
+
+export interface MosAssetCategory {
+  name: string;
+  count: number;
+  sizeLabel: string;
+  updated: string; // YYYY-MM-DD
+}
+
+export interface MosAssetItem {
+  name: string;
+  category: string;
+  unit: string;
+  kind: MosAssetKind;
+  added: string; // YYYY-MM-DD
 }
 
 export const MOS_DATA = {
@@ -640,32 +690,315 @@ export const MOS_DATA = {
 
   /** Source: content calendar / scheduler. */
   content: [
-    { title: "NYE countdown Reel series", platform: "Instagram", unit: "Hotels", owner: "Agnes", stage: "Idea" },
-    { title: "Spa winter ritual carousel", platform: "Instagram", unit: "Spa", owner: "Dewi", stage: "Idea" },
-    { title: "Chef's table teaser", platform: "TikTok", unit: "Restaurants", owner: "Putu", stage: "Idea" },
-    { title: "Taste the Colors photo set", platform: "Instagram", unit: "Restaurants", owner: "Wayan", stage: "In Progress" },
-    { title: "Mudara NY Reset promo video", platform: "YouTube", unit: "Spa", owner: "Dewi", stage: "In Progress" },
-    { title: "Holiday gift-guide blog", platform: "Blog", unit: "Hotels", owner: "Made", stage: "In Progress" },
-    { title: "Seminyak sunset Reel", platform: "Instagram", unit: "Hotels", owner: "Agnes", stage: "Review" },
-    { title: "Flying Bamboo ritual Short", platform: "YouTube", unit: "Spa", owner: "Kadek", stage: "Review" },
-    { title: "December newsletter", platform: "Blog", unit: "Hotels", owner: "Made", stage: "Scheduled" },
-    { title: "Boxing Day promo post", platform: "Facebook", unit: "Hotels", owner: "Agnes", stage: "Scheduled" },
-    { title: "Botanist menu reveal", platform: "Instagram", unit: "Restaurants", owner: "Wayan", stage: "Scheduled" },
-    { title: "Taste the Colors launch post", platform: "Instagram", unit: "Restaurants", owner: "Putu", stage: "Published" },
-    { title: "Mudara spa feature", platform: "Facebook", unit: "Spa", owner: "Dewi", stage: "Published" },
-    { title: "Hiiragi omakase teaser", platform: "TikTok", unit: "Restaurants", owner: "Putu", stage: "Published" },
+    {
+      title: "NYE countdown Reel series",
+      platform: "Instagram",
+      unit: "Hotels",
+      owner: "Agnes",
+      stage: "Idea",
+    },
+    {
+      title: "Spa winter ritual carousel",
+      platform: "Instagram",
+      unit: "Spa",
+      owner: "Dewi",
+      stage: "Idea",
+    },
+    {
+      title: "Chef's table teaser",
+      platform: "TikTok",
+      unit: "Restaurants",
+      owner: "Putu",
+      stage: "Idea",
+    },
+    {
+      title: "Taste the Colors photo set",
+      platform: "Instagram",
+      unit: "Restaurants",
+      owner: "Wayan",
+      stage: "In Progress",
+    },
+    {
+      title: "Mudara NY Reset promo video",
+      platform: "YouTube",
+      unit: "Spa",
+      owner: "Dewi",
+      stage: "In Progress",
+    },
+    {
+      title: "Holiday gift-guide blog",
+      platform: "Blog",
+      unit: "Hotels",
+      owner: "Made",
+      stage: "In Progress",
+    },
+    {
+      title: "Seminyak sunset Reel",
+      platform: "Instagram",
+      unit: "Hotels",
+      owner: "Agnes",
+      stage: "Review",
+    },
+    {
+      title: "Flying Bamboo ritual Short",
+      platform: "YouTube",
+      unit: "Spa",
+      owner: "Kadek",
+      stage: "Review",
+    },
+    {
+      title: "December newsletter",
+      platform: "Blog",
+      unit: "Hotels",
+      owner: "Made",
+      stage: "Scheduled",
+    },
+    {
+      title: "Boxing Day promo post",
+      platform: "Facebook",
+      unit: "Hotels",
+      owner: "Agnes",
+      stage: "Scheduled",
+    },
+    {
+      title: "Botanist menu reveal",
+      platform: "Instagram",
+      unit: "Restaurants",
+      owner: "Wayan",
+      stage: "Scheduled",
+    },
+    {
+      title: "Taste the Colors launch post",
+      platform: "Instagram",
+      unit: "Restaurants",
+      owner: "Putu",
+      stage: "Published",
+    },
+    {
+      title: "Mudara spa feature",
+      platform: "Facebook",
+      unit: "Spa",
+      owner: "Dewi",
+      stage: "Published",
+    },
+    {
+      title: "Hiiragi omakase teaser",
+      platform: "TikTok",
+      unit: "Restaurants",
+      owner: "Putu",
+      stage: "Published",
+    },
   ] as MosContent[],
 
   /** Source: approval service / forms. */
   approvals: [
-    { title: "NYE Gala key visual v2", type: "Creative", requestedBy: "Agnes", submitted: "2026-12-05", status: "Pending" },
-    { title: "December paid budget — Meta +15%", type: "Budget", requestedBy: "Made", submitted: "2026-12-04", status: "Pending", note: "Rp 12.0M increase" },
-    { title: "Omakase campaign copy", type: "Copy", requestedBy: "Putu", submitted: "2026-12-06", status: "Changes requested" },
-    { title: "Gala AV vendor — Soundworks", type: "Vendor", requestedBy: "Made", submitted: "2026-12-05", status: "Pending", note: "Rp 28.0M" },
-    { title: "Spa retreat landing copy", type: "Copy", requestedBy: "Kadek", submitted: "2026-12-03", status: "Approved" },
-    { title: "Botanist menu photography", type: "Creative", requestedBy: "Wayan", submitted: "2026-12-07", status: "Pending" },
-    { title: "Influencer contract — @baligram", type: "Vendor", requestedBy: "Dewi", submitted: "2026-12-06", status: "Changes requested" },
+    {
+      title: "NYE Gala key visual v2",
+      type: "Creative",
+      requestedBy: "Agnes",
+      submitted: "2026-12-05",
+      status: "Pending",
+    },
+    {
+      title: "December paid budget — Meta +15%",
+      type: "Budget",
+      requestedBy: "Made",
+      submitted: "2026-12-04",
+      status: "Pending",
+      note: "Rp 12.0M increase",
+    },
+    {
+      title: "Omakase campaign copy",
+      type: "Copy",
+      requestedBy: "Putu",
+      submitted: "2026-12-06",
+      status: "Changes requested",
+    },
+    {
+      title: "Gala AV vendor — Soundworks",
+      type: "Vendor",
+      requestedBy: "Made",
+      submitted: "2026-12-05",
+      status: "Pending",
+      note: "Rp 28.0M",
+    },
+    {
+      title: "Spa retreat landing copy",
+      type: "Copy",
+      requestedBy: "Kadek",
+      submitted: "2026-12-03",
+      status: "Approved",
+    },
+    {
+      title: "Botanist menu photography",
+      type: "Creative",
+      requestedBy: "Wayan",
+      submitted: "2026-12-07",
+      status: "Pending",
+    },
+    {
+      title: "Influencer contract — @baligram",
+      type: "Vendor",
+      requestedBy: "Dewi",
+      submitted: "2026-12-06",
+      status: "Changes requested",
+    },
   ] as MosApproval[],
+
+  /** Source: team roster + task assignments. */
+  workload: [
+    {
+      name: "Agnes",
+      role: "Social & Content Lead",
+      activeProjects: 5,
+      openTasks: 11,
+      capacityPct: 112,
+      focus: "NYE Gala campaign",
+    },
+    {
+      name: "Made",
+      role: "Paid Media & Budget",
+      activeProjects: 4,
+      openTasks: 6,
+      capacityPct: 96,
+      focus: "December paid push",
+    },
+    {
+      name: "Dewi",
+      role: "Spa & Wellness Marketing",
+      activeProjects: 3,
+      openTasks: 8,
+      capacityPct: 92,
+      focus: "Mudara NY Reset",
+    },
+    {
+      name: "Putu",
+      role: "Restaurant Marketing",
+      activeProjects: 3,
+      openTasks: 7,
+      capacityPct: 84,
+      focus: "Omakase launch",
+    },
+    {
+      name: "Wayan",
+      role: "Content Producer",
+      activeProjects: 2,
+      openTasks: 5,
+      capacityPct: 70,
+      focus: "Taste the Colors shoot",
+    },
+    {
+      name: "Kadek",
+      role: "Designer",
+      activeProjects: 2,
+      openTasks: 4,
+      capacityPct: 62,
+      focus: "Gala key visual",
+    },
+  ] as MosWorkloadMember[],
+
+  /** Source: VHP revenue + bookings per unit group. */
+  units: [
+    {
+      unit: "Hotels",
+      revenue: 4_820_000_000,
+      target: 4_500_000_000,
+      bookings: 612,
+      spend: 180_000_000,
+      roas: 26.8,
+    },
+    {
+      unit: "Restaurants",
+      revenue: 1_340_000_000,
+      target: 1_500_000_000,
+      bookings: 3180,
+      spend: 52_000_000,
+      roas: 25.8,
+    },
+    {
+      unit: "Spa & Wellness",
+      revenue: 690_000_000,
+      target: 620_000_000,
+      bookings: 1420,
+      spend: 28_000_000,
+      roas: 24.6,
+    },
+  ] as MosUnitPerf[],
+
+  /** Source: DAM / asset store — catalogue by category. */
+  assetCategories: [
+    {
+      name: "Photography",
+      count: 1280,
+      sizeLabel: "18.4 GB",
+      updated: "2026-12-03",
+    },
+    { name: "Video", count: 214, sizeLabel: "62.1 GB", updated: "2026-12-02" },
+    {
+      name: "Campaign Kits",
+      count: 32,
+      sizeLabel: "4.6 GB",
+      updated: "2026-12-04",
+    },
+    {
+      name: "Templates",
+      count: 148,
+      sizeLabel: "1.2 GB",
+      updated: "2026-12-01",
+    },
+    {
+      name: "Logos & Brand",
+      count: 96,
+      sizeLabel: "0.8 GB",
+      updated: "2026-11-20",
+    },
+  ] as MosAssetCategory[],
+
+  /** Source: DAM / asset store — most recent uploads. */
+  assets: [
+    {
+      name: "NYE Gala key visual v2",
+      category: "Campaign Kits",
+      unit: "Hotels",
+      kind: "Image",
+      added: "2026-12-04",
+    },
+    {
+      name: "Mudara NY Reset promo",
+      category: "Video",
+      unit: "Spa",
+      kind: "Video",
+      added: "2026-12-03",
+    },
+    {
+      name: "Taste the Colors photo set",
+      category: "Photography",
+      unit: "Restaurants",
+      kind: "Image",
+      added: "2026-12-03",
+    },
+    {
+      name: "December newsletter template",
+      category: "Templates",
+      unit: "Hotels",
+      kind: "Template",
+      added: "2026-12-01",
+    },
+    {
+      name: "Botanist menu photography",
+      category: "Photography",
+      unit: "Restaurants",
+      kind: "Image",
+      added: "2026-12-01",
+    },
+    {
+      name: "Omakase campaign deck",
+      category: "Campaign Kits",
+      unit: "Restaurants",
+      kind: "PDF",
+      added: "2026-11-29",
+    },
+  ] as MosAssetItem[],
 
   modules: MOS_MODULES,
 } as const;

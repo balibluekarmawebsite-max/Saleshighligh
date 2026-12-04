@@ -3,11 +3,14 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
 import { ApprovalsView } from "@/components/marketing-os/approvals-view";
+import { AssetsView } from "@/components/marketing-os/assets-view";
 import { BudgetView } from "@/components/marketing-os/budget-view";
 import { CalendarView } from "@/components/marketing-os/calendar-view";
 import { ContentView } from "@/components/marketing-os/content-view";
 import { DeadlinesView } from "@/components/marketing-os/deadlines-view";
 import { ProjectsView } from "@/components/marketing-os/projects-view";
+import { UnitsView } from "@/components/marketing-os/units-view";
+import { WorkloadView } from "@/components/marketing-os/workload-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +23,9 @@ const BUILT: Record<string, () => React.ReactElement> = {
   deadlines: DeadlinesView,
   content: ContentView,
   approvals: ApprovalsView,
+  workload: WorkloadView,
+  units: UnitsView,
+  assets: AssetsView,
 };
 
 /**
