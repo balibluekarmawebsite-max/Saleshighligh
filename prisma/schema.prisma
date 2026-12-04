@@ -981,15 +981,36 @@ model MarketingProject {
   priority  MarketingProjectPriority @default(MEDIUM)
   stage     String                   @default("Brief")
   status    MarketingProjectStatus   @default(ON_TRACK)
-  /// Completion, 0–100.
-  progress  Int                      @default(0)
-  due       DateTime?                @db.Date
-  notes     String?
-  createdAt DateTime                 @default(now())
-  updatedAt DateTime                 @updatedAt
+  /// Completion, 0–100. When `autoProgress`, this mirrors the task checklist.
+  progress     Int                      @default(0)
+  /// When true, `progress` is computed from completed tasks / total tasks.
+  autoProgress Boolean                  @default(false)
+  due          DateTime?                @db.Date
+  notes        String?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  tasks ProjectTask[]
 
   @@index([status])
   @@map("marketing_projects")
+}
+
+/// A checklist task inside a project. Can be assigned to a person and ticked off.
+model ProjectTask {
+  id        String    @id @default(cuid())
+  projectId String
+  title     String
+  done      Boolean   @default(false)
+  assignee  String?
+  due       DateTime? @db.Date
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  project MarketingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_tasks")
 }
 
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────

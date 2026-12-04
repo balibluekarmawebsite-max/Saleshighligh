@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  CheckSquare,
   KanbanSquare,
   Plus,
+  Square,
   Table as TableIcon,
   Trash2,
   Upload,
@@ -13,10 +15,14 @@ import {
 import {
   bulkCreateMarketingProjectsAction,
   createMarketingProjectAction,
+  createProjectTaskAction,
   deleteMarketingProjectAction,
+  deleteProjectTaskAction,
   extractMarketingProjectsAction,
   listMarketingProjectsAction,
+  listProjectTasksAction,
   moveProjectAction,
+  toggleProjectTaskAction,
   updateMarketingProjectAction,
 } from "@/app/marketing-os/projects/actions";
 import {
@@ -32,6 +38,7 @@ import {
   PROJECT_UNITS,
   STATUS_META,
   byDue,
+  computeAutoProgress,
   groupColumns,
   priorityMeta,
   progressColor,
@@ -41,6 +48,7 @@ import {
   type MarketingProjectRow,
   type MarketingProjectStatus,
   type ProjectDraft,
+  type ProjectTaskRow,
 } from "@/lib/marketing-os/projects";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +94,7 @@ function emptyEditor(): Editor {
     stage: "Brief",
     status: "ON_TRACK",
     progress: 0,
+    autoProgress: false,
     due: "",
     notes: null,
   };
@@ -137,6 +146,7 @@ export function ProjectDatabase() {
       stage: p.stage,
       status: p.status,
       progress: p.progress,
+      autoProgress: p.autoProgress,
       due: p.due ?? "",
       notes: p.notes,
     });
@@ -156,6 +166,7 @@ export function ProjectDatabase() {
           stage: editor.stage,
           status: editor.status,
           progress: editor.progress,
+          autoProgress: editor.autoProgress,
           due: editor.due || null,
           notes: editor.notes?.trim() || null,
         };
@@ -461,6 +472,7 @@ export function ProjectDatabase() {
           onDelete={removeProject}
           saving={saving}
           msg={msg}
+          reloadProjects={load}
         />
       )}
 
@@ -554,6 +566,12 @@ function BoardCard({
         )}
       >
         Due {fmtDue(p.due)}
+        {p.taskCount > 0 && (
+          <span className="text-muted-foreground">
+            {" · ✓ "}
+            {p.doneCount}/{p.taskCount}
+          </span>
+        )}
       </p>
     </div>
   );
@@ -697,6 +715,7 @@ function ProjectEditor({
   onDelete,
   saving,
   msg,
+  reloadProjects,
 }: {
   editor: Editor;
   setEditor: (e: Editor | null) => void;
@@ -704,15 +723,87 @@ function ProjectEditor({
   onDelete: (id: string) => void;
   saving: boolean;
   msg: { ok: boolean; text: string } | null;
+  reloadProjects: () => void | Promise<void>;
 }) {
   const set = (patch: Partial<Editor>) => setEditor({ ...editor, ...patch });
+
+  const projectId = editor.id;
+  const [tasks, setTasks] = useState<ProjectTaskRow[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newAssignee, setNewAssignee] = useState("");
+  const [newDue, setNewDue] = useState("");
+  const [taskBusy, setTaskBusy] = useState(false);
+
+  const loadTasks = useCallback(async () => {
+    if (!projectId) return;
+    setTasksLoading(true);
+    const r = await listProjectTasksAction(projectId);
+    setTasks(r.ok ? (r.tasks ?? []) : []);
+    setTasksLoading(false);
+  }, [projectId]);
+
+  useEffect(() => {
+    void loadTasks();
+  }, [loadTasks]);
+
+  async function afterTaskChange() {
+    await loadTasks();
+    await reloadProjects();
+  }
+  function addTask() {
+    if (!projectId || !newTitle.trim()) return;
+    setTaskBusy(true);
+    void (async () => {
+      try {
+        const r = await createProjectTaskAction({
+          projectId,
+          title: newTitle,
+          assignee: newAssignee.trim() || null,
+          due: newDue || null,
+        });
+        if (r.ok) {
+          setNewTitle("");
+          setNewAssignee("");
+          setNewDue("");
+          await afterTaskChange();
+        }
+      } finally {
+        setTaskBusy(false);
+      }
+    })();
+  }
+  function toggleTask(id: string, done: boolean) {
+    setTaskBusy(true);
+    void (async () => {
+      try {
+        await toggleProjectTaskAction({ id, done });
+        await afterTaskChange();
+      } finally {
+        setTaskBusy(false);
+      }
+    })();
+  }
+  function removeTask(id: string) {
+    setTaskBusy(true);
+    void (async () => {
+      try {
+        await deleteProjectTaskAction(id);
+        await afterTaskChange();
+      } finally {
+        setTaskBusy(false);
+      }
+    })();
+  }
+  const autoPct = computeAutoProgress(tasks);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onClick={() => !saving && setEditor(null)}
     >
       <div
-        className="w-full max-w-lg rounded-card border border-border bg-card p-5 shadow-soft"
+        className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-card border border-border bg-card p-5 shadow-soft"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -824,17 +915,43 @@ function ProjectEditor({
               />
             </Field>
           </div>
-          <Field label={`Progress — ${editor.progress}%`}>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={editor.progress}
-              onChange={(e) => set({ progress: Number(e.target.value) })}
-              className="accent-brand-teal"
-            />
-          </Field>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">
+                Progress —{" "}
+                {editor.autoProgress && projectId ? autoPct : editor.progress}%
+              </span>
+              {projectId && (
+                <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={editor.autoProgress}
+                    onChange={(e) => set({ autoProgress: e.target.checked })}
+                    className="accent-brand-teal"
+                  />
+                  Auto from tasks
+                </label>
+              )}
+            </div>
+            {editor.autoProgress && projectId ? (
+              <div className="h-2 overflow-hidden rounded-full bg-secondary/50">
+                <div
+                  className={cn("h-full rounded-full", progressColor(autoPct))}
+                  style={{ width: `${autoPct}%` }}
+                />
+              </div>
+            ) : (
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={editor.progress}
+                onChange={(e) => set({ progress: Number(e.target.value) })}
+                className="w-full accent-brand-teal"
+              />
+            )}
+          </div>
           <Field label="Notes (optional)">
             <textarea
               value={editor.notes ?? ""}
@@ -843,6 +960,114 @@ function ProjectEditor({
               className={inputClass}
             />
           </Field>
+
+          {projectId ? (
+            <div className="rounded-md border border-border p-3">
+              <p className="mb-2 text-xs font-semibold text-foreground">
+                Tasks{" "}
+                {tasks.length > 0 && (
+                  <span className="font-normal text-muted-foreground">
+                    ({tasks.filter((t) => t.done).length}/{tasks.length})
+                  </span>
+                )}
+              </p>
+              {tasksLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {tasks.map((t) => (
+                    <li key={t.id} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleTask(t.id, !t.done)}
+                        disabled={taskBusy}
+                        className="shrink-0 text-brand-teal disabled:opacity-50"
+                        aria-label={t.done ? "Mark not done" : "Mark done"}
+                      >
+                        {t.done ? (
+                          <CheckSquare className="h-4 w-4" />
+                        ) : (
+                          <Square className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </button>
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate text-sm",
+                          t.done
+                            ? "text-muted-foreground line-through"
+                            : "text-foreground",
+                        )}
+                      >
+                        {t.title}
+                      </span>
+                      {t.assignee && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {t.assignee}
+                        </span>
+                      )}
+                      {t.due && (
+                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                          {fmtDue(t.due)}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeTask(t.id)}
+                        disabled={taskBusy}
+                        className="shrink-0 rounded p-0.5 text-variance-negative hover:bg-variance-negative/10 disabled:opacity-50"
+                        aria-label="Delete task"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </li>
+                  ))}
+                  {tasks.length === 0 && (
+                    <li className="text-xs text-muted-foreground">
+                      No tasks yet.
+                    </li>
+                  )}
+                </ul>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <input
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTask();
+                    }
+                  }}
+                  placeholder="Add a task…"
+                  className="min-w-0 flex-1 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+                />
+                <input
+                  value={newAssignee}
+                  onChange={(e) => setNewAssignee(e.target.value)}
+                  placeholder="Assignee"
+                  className="w-24 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+                />
+                <input
+                  type="date"
+                  value={newDue}
+                  onChange={(e) => setNewDue(e.target.value)}
+                  className="rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground focus:border-brand-teal focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={addTask}
+                  disabled={taskBusy || !newTitle.trim()}
+                  className="rounded-md border border-brand-teal px-2 py-1 text-xs font-medium text-brand-teal hover:bg-brand-teal/10 disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
+              Save the project first to add a task checklist.
+            </p>
+          )}
           {msg && !msg.ok && (
             <p className="text-xs text-variance-negative">{msg.text}</p>
           )}

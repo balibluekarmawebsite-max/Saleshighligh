@@ -117,11 +117,50 @@ export interface ProjectDraft {
   stage: string;
   status: MarketingProjectStatus;
   progress: number; // 0-100
+  autoProgress: boolean;
   due: string | null; // YYYY-MM-DD
   notes: string | null;
 }
 export interface MarketingProjectRow extends ProjectDraft {
   id: string;
+  /** Checklist roll-up for the card badges. */
+  taskCount: number;
+  doneCount: number;
+}
+
+export interface ProjectTaskRow {
+  id: string;
+  title: string;
+  done: boolean;
+  assignee: string | null;
+  due: string | null;
+}
+export interface TaskDraft {
+  title: string;
+  assignee: string | null;
+  due: string | null;
+}
+
+/** Progress from a task checklist: done / total, rounded; 0 when there are none. */
+export function computeAutoProgress(tasks: { done: boolean }[]): number {
+  if (tasks.length === 0) return 0;
+  return Math.round((tasks.filter((t) => t.done).length / tasks.length) * 100);
+}
+
+/** Validate + clean one task; null when it has no title. */
+export function normalizeTaskDraft(raw: {
+  title?: unknown;
+  assignee?: unknown;
+  due?: unknown;
+}): TaskDraft | null {
+  const title = String(raw.title ?? "").trim();
+  if (!title) return null;
+  const dueRaw = String(raw.due ?? "").trim();
+  return {
+    title,
+    assignee: (String(raw.assignee ?? "").trim() || null) as string | null,
+    due: dueRaw && isValidYmd(dueRaw) ? dueRaw : null,
+  };
 }
 
 const norm = (s: string) =>
@@ -175,6 +214,7 @@ export function normalizeProjectDraft(raw: {
   stage?: unknown;
   status?: unknown;
   progress?: unknown;
+  autoProgress?: unknown;
   due?: unknown;
   notes?: unknown;
 }): ProjectDraft | null {
@@ -190,6 +230,7 @@ export function normalizeProjectDraft(raw: {
     stage: resolveStage(String(raw.stage ?? "")),
     status: resolveStatus(String(raw.status ?? "")),
     progress: clampProgress(raw.progress),
+    autoProgress: Boolean(raw.autoProgress),
     due,
     notes: str(raw.notes),
   };

@@ -4,14 +4,44 @@ import {
   byDue,
   clampProgress,
   coerceProjectList,
+  computeAutoProgress,
   groupColumns,
   normalizeProjectDraft,
+  normalizeTaskDraft,
   progressColor,
   resolvePriority,
   resolveStage,
   resolveStatus,
   type MarketingProjectRow,
 } from "@/lib/marketing-os/projects";
+
+describe("computeAutoProgress", () => {
+  it("is done/total rounded, 0 when empty", () => {
+    expect(computeAutoProgress([])).toBe(0);
+    expect(
+      computeAutoProgress([{ done: true }, { done: false }, { done: false }]),
+    ).toBe(33);
+    expect(computeAutoProgress([{ done: true }, { done: true }])).toBe(100);
+  });
+});
+
+describe("normalizeTaskDraft", () => {
+  it("requires a title, validates due, trims assignee", () => {
+    expect(normalizeTaskDraft({ title: "  " })).toBeNull();
+    expect(
+      normalizeTaskDraft({
+        title: "Shoot",
+        assignee: " Dewi ",
+        due: "2026-12-10",
+      }),
+    ).toEqual({
+      title: "Shoot",
+      assignee: "Dewi",
+      due: "2026-12-10",
+    });
+    expect(normalizeTaskDraft({ title: "x", due: "bad" })?.due).toBeNull();
+  });
+});
 
 describe("progressColor", () => {
   it("is yellow below 50, orange 50–79, green 80+", () => {
@@ -77,6 +107,7 @@ describe("normalizeProjectDraft", () => {
       stage: "Design",
       status: "AT_RISK",
       progress: 55,
+      autoProgress: false,
       due: "2026-12-20",
       notes: null,
     });
@@ -140,8 +171,11 @@ function row(
     stage: "Brief",
     status: "ON_TRACK",
     progress: 0,
+    autoProgress: false,
     due: null,
     notes: null,
+    taskCount: 0,
+    doneCount: 0,
     ...p,
   };
 }

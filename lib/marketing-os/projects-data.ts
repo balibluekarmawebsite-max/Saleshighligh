@@ -4,10 +4,17 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import type { MarketingProjectRow } from "@/lib/marketing-os/projects";
+import type {
+  MarketingProjectRow,
+  ProjectTaskRow,
+} from "@/lib/marketing-os/projects";
 
 export function dueToDate(ymd: string | null): Date | null {
   return ymd ? new Date(`${ymd}T00:00:00.000Z`) : null;
+}
+
+function ymd(d: Date | null): string | null {
+  return d ? d.toISOString().slice(0, 10) : null;
 }
 
 function toRow(p: {
@@ -19,8 +26,10 @@ function toRow(p: {
   stage: string;
   status: MarketingProjectRow["status"];
   progress: number;
+  autoProgress: boolean;
   due: Date | null;
   notes: string | null;
+  tasks: { done: boolean }[];
 }): MarketingProjectRow {
   return {
     id: p.id,
@@ -31,15 +40,36 @@ function toRow(p: {
     stage: p.stage,
     status: p.status,
     progress: p.progress,
-    due: p.due ? p.due.toISOString().slice(0, 10) : null,
+    autoProgress: p.autoProgress,
+    due: ymd(p.due),
     notes: p.notes,
+    taskCount: p.tasks.length,
+    doneCount: p.tasks.filter((t) => t.done).length,
   };
 }
 
-/** All projects, due soonest first (undated last), then by creation order. */
+/** All projects, due soonest first (undated last), with task roll-up counts. */
 export async function listProjects(): Promise<MarketingProjectRow[]> {
   const rows = await prisma.marketingProject.findMany({
     orderBy: [{ due: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    include: { tasks: { select: { done: true } } },
   });
   return rows.map(toRow);
+}
+
+/** The task checklist for one project, in order. */
+export async function listProjectTasks(
+  projectId: string,
+): Promise<ProjectTaskRow[]> {
+  const rows = await prisma.projectTask.findMany({
+    where: { projectId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  return rows.map((t) => ({
+    id: t.id,
+    title: t.title,
+    done: t.done,
+    assignee: t.assignee,
+    due: ymd(t.due),
+  }));
 }

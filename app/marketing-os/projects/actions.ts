@@ -6,7 +6,9 @@ import { logAudit } from "@/lib/audit";
 import { canAccessMarketingOs, getCurrentUser } from "@/lib/auth-helpers";
 import { prisma } from "@/lib/prisma";
 import {
+  computeAutoProgress,
   normalizeProjectDraft,
+  normalizeTaskDraft,
   resolvePriority,
   resolveStage,
   resolveStatus,
@@ -15,9 +17,15 @@ import {
   type MarketingProjectRow,
   type MarketingProjectStatus,
   type ProjectDraft,
+  type ProjectTaskRow,
+  type TaskDraft,
 } from "@/lib/marketing-os/projects";
 import { extractMarketingProjects } from "@/lib/marketing-os/projects-ai";
-import { dueToDate, listProjects } from "@/lib/marketing-os/projects-data";
+import {
+  dueToDate,
+  listProjectTasks,
+  listProjects,
+} from "@/lib/marketing-os/projects-data";
 
 async function requireAccess(): Promise<boolean> {
   return canAccessMarketingOs(await getCurrentUser());
@@ -49,9 +57,23 @@ function dataFrom(draft: ProjectDraft) {
     stage: draft.stage,
     status: draft.status,
     progress: draft.progress,
+    autoProgress: draft.autoProgress,
     due: dueToDate(draft.due),
     notes: draft.notes,
   };
+}
+
+/** When a project is in auto-progress mode, recompute its progress from tasks. */
+async function syncAutoProgress(projectId: string): Promise<void> {
+  const project = await prisma.marketingProject.findUnique({
+    where: { id: projectId },
+    select: { autoProgress: true, tasks: { select: { done: true } } },
+  });
+  if (!project?.autoProgress) return;
+  await prisma.marketingProject.update({
+    where: { id: projectId },
+    data: { progress: computeAutoProgress(project.tasks) },
+  });
 }
 
 export async function createMarketingProjectAction(
@@ -85,6 +107,7 @@ export async function updateMarketingProjectAction(
   } catch {
     return { ok: false, message: "That project no longer exists." };
   }
+  await syncAutoProgress(input.id);
   await logAudit("mos_project_update", draft.name, { id: input.id }).catch(
     () => {},
   );
@@ -196,4 +219,81 @@ export async function bulkCreateMarketingProjectsAction(
   await logAudit("mos_project_bulk", String(clean.length), {}).catch(() => {});
   revalidatePath("/marketing-os/projects");
   return { ok: true, count: clean.length };
+}
+
+// ── Task checklist ───────────────────────────────────────────────────────────
+
+export interface TasksResult {
+  ok: boolean;
+  error?: string;
+  tasks?: ProjectTaskRow[];
+}
+
+export async function listProjectTasksAction(
+  projectId: string,
+): Promise<TasksResult> {
+  if (!(await requireAccess()))
+    return { ok: false, error: "No access to Marketing OS." };
+  if (!projectId) return { ok: false, error: "Missing project id." };
+  return { ok: true, tasks: await listProjectTasks(projectId) };
+}
+
+export async function createProjectTaskAction(
+  input: { projectId: string } & TaskDraft,
+): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  const draft = normalizeTaskDraft(input);
+  if (!draft) return { ok: false, message: "A task needs a title." };
+  if (!input.projectId) return { ok: false, message: "Missing project id." };
+  const count = await prisma.projectTask.count({
+    where: { projectId: input.projectId },
+  });
+  await prisma.projectTask.create({
+    data: {
+      projectId: input.projectId,
+      title: draft.title,
+      assignee: draft.assignee,
+      due: dueToDate(draft.due),
+      sortOrder: count,
+    },
+  });
+  await syncAutoProgress(input.projectId);
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+export async function toggleProjectTaskAction(input: {
+  id: string;
+  done: boolean;
+}): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!input.id) return { ok: false, message: "Missing task id." };
+  const task = await prisma.projectTask.findUnique({
+    where: { id: input.id },
+    select: { projectId: true },
+  });
+  if (!task) return { ok: false, message: "That task no longer exists." };
+  await prisma.projectTask.update({
+    where: { id: input.id },
+    data: { done: input.done },
+  });
+  await syncAutoProgress(task.projectId);
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+export async function deleteProjectTaskAction(id: string): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!id) return { ok: false, message: "Missing task id." };
+  const task = await prisma.projectTask.findUnique({
+    where: { id },
+    select: { projectId: true },
+  });
+  await prisma.projectTask.deleteMany({ where: { id } });
+  if (task) await syncAutoProgress(task.projectId);
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
 }
