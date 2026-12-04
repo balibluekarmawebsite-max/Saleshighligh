@@ -7,7 +7,8 @@
  * in the pre-formatted JSON context it is given.
  */
 
-export const NARRATIVE_MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
+export const NARRATIVE_MODEL =
+  process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
 
 const GUARDRAILS = `You write the narrative for an internal monthly "Sales Highlight" report for Blue Karma Group, a Bali hospitality company. The audience is the sales & marketing team and Director-level management.
 
@@ -219,7 +220,8 @@ Rules:
 };
 
 const PLAN_LABELS: Record<string, string> = {
-  EXTERNAL_FACTORS: "external factors commentary (market, weather, events affecting demand)",
+  EXTERNAL_FACTORS:
+    "external factors commentary (market, weather, events affecting demand)",
   INTERNAL_FACTORS: "internal factors commentary (property-side drivers)",
   MARKET_INTEL: "market-area and competitor commentary",
   ACTION_PLAN: "Sales & Marketing action plan",
@@ -227,8 +229,10 @@ const PLAN_LABELS: Record<string, string> = {
   MARKETING_PLAN: "marketing plan",
   SOCIAL_PLAN: "social media plan",
   CONSORTIA: "consortia & partnerships update",
+  EMAIL_MARKETING:
+    "email marketing summary (campaigns sent, audience, performance)",
   MAGAZINE: "magazine features summary",
-  PR: "media features / PR summary",
+  PR: "public relations / media features summary",
   PROMOTIONS: "ongoing promotions summary",
 };
 
@@ -243,7 +247,8 @@ Hard rules:
 /** System prompt for the "Rephrase with AI" action — polishes the author's own
  *  text for a section without inventing or changing any fact. */
 export function rephraseSystemPrompt(section: string): string {
-  const label = PLAN_LABELS[section] ?? section.replace(/_/g, " ").toLowerCase();
+  const label =
+    PLAN_LABELS[section] ?? section.replace(/_/g, " ").toLowerCase();
   return `${REPHRASE_RULES}\n\nThis section is the ${label}.`;
 }
 
@@ -252,6 +257,7 @@ export function systemPromptFor(section: string): string {
   const specific = SECTION_GUIDANCE[section];
   if (specific) return `${GUARDRAILS}\n\nSection: ${section}.\n${specific}`;
 
-  const label = PLAN_LABELS[section] ?? section.replace(/_/g, " ").toLowerCase();
+  const label =
+    PLAN_LABELS[section] ?? section.replace(/_/g, " ").toLowerCase();
   return `${GUARDRAILS}\n\nSection: ${section}.\nDraft a concise, forward-looking ${label} for the coming month, grounded in the performance context provided. Where the context shows a weakness, propose a concrete action; where it shows strength, propose how to sustain it. Keep it to a few short paragraphs.`;
 }

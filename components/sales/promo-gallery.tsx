@@ -28,7 +28,7 @@ function ImageItem({ img, canEdit }: { img: PromoImageRow; canEdit: boolean }) {
     });
   }
   function remove() {
-    if (!confirm("Remove this promotion image?")) return;
+    if (!confirm("Remove this image?")) return;
     start(async () => {
       await deletePromotionImage(img.id);
       router.refresh();
@@ -81,11 +81,13 @@ function AddControl({
   period,
   unit,
   hasItems,
+  noun = "offer",
 }: {
   property: string;
   period: string;
   unit: string;
   hasItems: boolean;
+  noun?: string;
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -157,7 +159,7 @@ function AddControl({
         {busy ? "Uploading…" : hasItems ? "Add another image" : "Add image"}
       </button>
       <p className="text-[10px] text-muted-foreground">
-        Tip: select several files to add multiple offers at once.
+        Tip: select several files to add multiple {noun}s at once.
       </p>
       {msg && (
         <p
@@ -173,14 +175,17 @@ function AddControl({
   );
 }
 
-/** One unit's promo gallery (Rooms / restaurant / spa / Wellness). */
-function UnitGallery({
+/** One unit's image gallery. Used for promo units (Rooms / restaurant / spa /
+ *  Wellness) and, with a different noun/empty text, the Publication parts. */
+export function UnitGallery({
   property,
   period,
   unit,
   label,
   items,
   canEdit,
+  noun = "offer",
+  emptyText = "No promo images",
 }: {
   property: string;
   period: string;
@@ -188,6 +193,9 @@ function UnitGallery({
   label: string;
   items: PromoImageRow[];
   canEdit: boolean;
+  /** Singular noun for the count + add tip ("offer", "image", …). */
+  noun?: string;
+  emptyText?: string;
 }) {
   return (
     <div className="space-y-3 rounded-lg border border-border p-4">
@@ -195,7 +203,8 @@ function UnitGallery({
         {label}
         {items.length > 0 && (
           <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-            ({items.length} offer{items.length === 1 ? "" : "s"})
+            ({items.length} {noun}
+            {items.length === 1 ? "" : "s"})
           </span>
         )}
       </p>
@@ -209,7 +218,7 @@ function UnitGallery({
         <div className="flex aspect-[4/3] items-center justify-center rounded-md border border-dashed border-border bg-secondary/40">
           <span className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
             <Images className="h-5 w-5" aria-hidden />
-            No promo images
+            {emptyText}
           </span>
         </div>
       )}
@@ -219,6 +228,7 @@ function UnitGallery({
           period={period}
           unit={unit}
           hasItems={items.length > 0}
+          noun={noun}
         />
       )}
     </div>

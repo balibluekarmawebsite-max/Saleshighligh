@@ -1,14 +1,30 @@
 import { Prisma, type TripadvisorMetrics } from "@prisma/client";
 import { unstable_noStore as noStore } from "next/cache";
 
-import { achievementPct, avgCheck, cpc, ctr, momChange } from "@/lib/calculations";
+import {
+  achievementPct,
+  avgCheck,
+  cpc,
+  ctr,
+  momChange,
+} from "@/lib/calculations";
 import { prisma } from "@/lib/prisma";
 import { BOOKING_WINDOW_BUCKETS } from "@/lib/sales/booking-window-logic";
-import { MONTH_LABELS as SOJERN_MONTH_LABELS, SOJERN_METRICS } from "@/lib/sales/sojern-logic";
+import {
+  MONTH_LABELS as SOJERN_MONTH_LABELS,
+  SOJERN_METRICS,
+} from "@/lib/sales/sojern-logic";
 import { periodMonthShort } from "@/lib/labels";
 import { getSegmentRuleMap } from "@/lib/sales/account-segment-rules";
-import { accountKey, isExcluded, resolveSegment } from "@/lib/sales/account-segments";
-import { channelLabel, channelSortKey } from "@/lib/sales/restaurant-acquisition-logic";
+import {
+  accountKey,
+  isExcluded,
+  resolveSegment,
+} from "@/lib/sales/account-segments";
+import {
+  channelLabel,
+  channelSortKey,
+} from "@/lib/sales/restaurant-acquisition-logic";
 import { averageLosNights } from "@/lib/sales/guest-arrivals-logic";
 import { getRoomTypeNameMap } from "@/lib/sales/room-type-name-rules";
 import { resolveRoomTypeNames } from "@/lib/sales/room-type-names";
@@ -130,7 +146,10 @@ export async function getPropertyPeriods(
   const property = await prisma.property.findUnique({
     where: { code: propertyCode },
     select: {
-      periods: { orderBy: { period: "desc" }, select: { period: true, status: true } },
+      periods: {
+        orderBy: { period: "desc" },
+        select: { period: true, status: true },
+      },
     },
   });
   return (
@@ -155,7 +174,10 @@ export async function getShellData(): Promise<ShellData> {
     select: {
       code: true,
       name: true,
-      periods: { orderBy: { period: "desc" }, select: { period: true, status: true } },
+      periods: {
+        orderBy: { period: "desc" },
+        select: { period: true, status: true },
+      },
     },
   });
 
@@ -349,7 +371,11 @@ export interface SummaryPageData {
   forecasts: ForecastPoint[];
 }
 
-const SUMMARY_LINES: { dept: string; label: string; format: "idr" | "ratio" }[] = [
+const SUMMARY_LINES: {
+  dept: string;
+  label: string;
+  format: "idr" | "ratio";
+}[] = [
   { dept: "OCCUPANCY", label: "Occupancy", format: "ratio" },
   { dept: "ADR", label: "ADR", format: "idr" },
   { dept: "REVPAR", label: "RevPAR", format: "idr" },
@@ -416,7 +442,13 @@ export async function getSummaryPageData(
       hasData: false,
       status: null,
       dataAsOf: null,
-      metrics: { occupancy: null, adr: null, revpar: null, totalRevenue: null, roomRevenue: null },
+      metrics: {
+        occupancy: null,
+        adr: null,
+        revpar: null,
+        totalRevenue: null,
+        roomRevenue: null,
+      },
       revenueLines: [],
       mix: [],
       narratives: { summary: null, external: null, internal: null },
@@ -444,7 +476,14 @@ export async function getSummaryPageData(
     byDept.has(l.dept),
   ).map((l) => {
     const m = byDept.get(l.dept)!;
-    return { department: l.dept, label: l.label, actual: m.actual, budget: m.budget, lastYear: m.lastYear, format: l.format };
+    return {
+      department: l.dept,
+      label: l.label,
+      actual: m.actual,
+      budget: m.budget,
+      lastYear: m.lastYear,
+      format: l.format,
+    };
   });
 
   const mix: MixSlice[] = MIX_DEPARTMENTS.map(([dept, label]) => ({
@@ -519,7 +558,11 @@ export interface SegmentsPageData {
   hasData: boolean;
   status: string | null;
   segments: SegmentRowFull[];
-  totals: { actual: SeriesTriple; budget: SeriesTriple; lastYear: SeriesTriple | null };
+  totals: {
+    actual: SeriesTriple;
+    budget: SeriesTriple;
+    lastYear: SeriesTriple | null;
+  };
   accounts: AccountRowFull[];
   accountsTotalRevenue: number;
 }
@@ -581,7 +624,12 @@ export async function getSegmentsPageData(
   for (const row of rp.segmentProduction) {
     const entry =
       segMap.get(row.segmentName) ??
-      ({ name: row.segmentName, actual: { ...ZERO_TRIPLE }, budget: { ...ZERO_TRIPLE }, lastYear: null } satisfies SegmentRowFull);
+      ({
+        name: row.segmentName,
+        actual: { ...ZERO_TRIPLE },
+        budget: { ...ZERO_TRIPLE },
+        lastYear: null,
+      } satisfies SegmentRowFull);
     const triple: SeriesTriple = {
       rn: row.roomNights,
       arr: row.arr.toNumber(),
@@ -593,10 +641,14 @@ export async function getSegmentsPageData(
     segMap.set(row.segmentName, entry);
   }
   const segments = [...segMap.values()].sort(
-    (a, b) => b.actual.revenue - a.actual.revenue || b.budget.revenue - a.budget.revenue,
+    (a, b) =>
+      b.actual.revenue - a.actual.revenue ||
+      b.budget.revenue - a.budget.revenue,
   );
 
-  const sumTriple = (pick: (s: SegmentRowFull) => SeriesTriple | null): SeriesTriple => {
+  const sumTriple = (
+    pick: (s: SegmentRowFull) => SeriesTriple | null,
+  ): SeriesTriple => {
     const rn = segments.reduce((t, s) => t + (pick(s)?.rn ?? 0), 0);
     const revenue = segments.reduce((t, s) => t + (pick(s)?.revenue ?? 0), 0);
     return { rn, revenue, arr: blendedArr(revenue, rn) };
@@ -621,7 +673,10 @@ export async function getSegmentsPageData(
       }),
     }))
     .filter((x) => !isExcluded(x.segment));
-  const accountsTotalRevenue = keptAccounts.reduce((t, x) => t + x.a.revenue.toNumber(), 0);
+  const accountsTotalRevenue = keptAccounts.reduce(
+    (t, x) => t + x.a.revenue.toNumber(),
+    0,
+  );
   const accounts: AccountRowFull[] = keptAccounts.map((x, i) => {
     const revenue = x.a.revenue.toNumber();
     return {
@@ -630,7 +685,8 @@ export async function getSegmentsPageData(
       accountType: x.segment,
       roomNights: x.a.roomNights,
       revenue,
-      pctOfRevenue: accountsTotalRevenue > 0 ? (revenue / accountsTotalRevenue) * 100 : 0,
+      pctOfRevenue:
+        accountsTotalRevenue > 0 ? (revenue / accountsTotalRevenue) * 100 : 0,
     };
   });
 
@@ -690,10 +746,19 @@ export async function getRoomTypesPageData(
 
   const rp = property.periods[0];
   if (!rp) {
-    return { ...base, hasData: false, status: null, roomTypes: [], narrative: null };
+    return {
+      ...base,
+      hasData: false,
+      status: null,
+      roomTypes: [],
+      narrative: null,
+    };
   }
 
-  const roomTypes = toRoomTypeRows(rp.roomTypeProduction, await getRoomTypeNameMap(property.code));
+  const roomTypes = toRoomTypeRows(
+    rp.roomTypeProduction,
+    await getRoomTypeNameMap(property.code),
+  );
 
   const narr = rp.narrativeContent[0];
 
@@ -702,7 +767,9 @@ export async function getRoomTypesPageData(
     hasData: true,
     status: rp.status,
     roomTypes,
-    narrative: narr ? { content: narr.content, aiGenerated: narr.aiGenerated } : null,
+    narrative: narr
+      ? { content: narr.content, aiGenerated: narr.aiGenerated }
+      : null,
   };
 }
 
@@ -810,7 +877,9 @@ export async function getGuestsPageData(
 
   const LOS_ORDER_LOCAL = ["1", "2", "3", "4", "5", "6", "7+"];
   const losSorted = [...rp.lengthOfStay].sort(
-    (a, b) => LOS_ORDER_LOCAL.indexOf(a.losBucket) - LOS_ORDER_LOCAL.indexOf(b.losBucket),
+    (a, b) =>
+      LOS_ORDER_LOCAL.indexOf(a.losBucket) -
+      LOS_ORDER_LOCAL.indexOf(b.losBucket),
   );
   const totalLosRN = losSorted.reduce((s, l) => s + l.roomNights, 0);
   const losBuckets: LosBucketRow[] = losSorted.map((l) => ({
@@ -823,7 +892,9 @@ export async function getGuestsPageData(
   const threePlus = losSorted
     .filter((l) => ["3", "4", "5", "6", "7+"].includes(l.losBucket))
     .reduce((s, l) => s + l.roomNights, 0);
-  const dominant = [...losSorted].sort((a, b) => b.roomNights - a.roomNights)[0];
+  const dominant = [...losSorted].sort(
+    (a, b) => b.roomNights - a.roomNights,
+  )[0];
 
   return {
     ...base,
@@ -942,8 +1013,13 @@ type RawAd = {
  * (legacy imports). Booked revenue is stored identically on each row, so take
  * the max rather than the sum. */
 function headlineAdsRevenue(rows: RawAd[]): number {
-  const booked = Math.max(0, ...rows.map((a) => a.bookedRevenue?.toNumber() ?? 0));
-  return booked > 0 ? booked : rows.reduce((s, a) => s + a.trackedRevenue.toNumber(), 0);
+  const booked = Math.max(
+    0,
+    ...rows.map((a) => a.bookedRevenue?.toNumber() ?? 0),
+  );
+  return booked > 0
+    ? booked
+    : rows.reduce((s, a) => s + a.trackedRevenue.toNumber(), 0);
 }
 
 /** Build the ads summary + spend/revenue + ROAS trend for one business unit. */
@@ -956,7 +1032,9 @@ function buildAdsBlock(
   roasTrend: RoasPoint[];
 } {
   const sorted = [...currentAds].sort(
-    (a, b) => ADS_PLATFORM_ORDER.indexOf(a.platform) - ADS_PLATFORM_ORDER.indexOf(b.platform),
+    (a, b) =>
+      ADS_PLATFORM_ORDER.indexOf(a.platform) -
+      ADS_PLATFORM_ORDER.indexOf(b.platform),
   );
   let ads: AdsSummary | null = null;
   let spendRevenue: { platform: string; spend: number; revenue: number }[] = [];
@@ -1056,14 +1134,20 @@ export async function getMarketingPageData(
       tripadvisor: null,
     };
   }
-  const previous = property.periods.find((p) => p.period.getTime() < selectedDate.getTime());
+  const previous = property.periods.find(
+    (p) => p.period.getTime() < selectedDate.getTime(),
+  );
 
   // Ads (oldest → newest for trends)
   const asc = [...property.periods].reverse();
-  const { ads, spendRevenue, roasTrend } = buildAdsBlock(current.adsPerformance, asc);
+  const { ads, spendRevenue, roasTrend } = buildAdsBlock(
+    current.adsPerformance,
+    asc,
+  );
 
   const rankTrend: RankTrendPoint[] = asc.slice(-12).map((p) => {
-    const find = (pl: string) => p.platformRankings.find((r) => r.platform === pl)?.rank ?? null;
+    const find = (pl: string) =>
+      p.platformRankings.find((r) => r.platform === pl)?.rank ?? null;
     return {
       month: periodMonthShort(dateToPeriod(p.period)),
       BOOKING: find("BOOKING"),
@@ -1092,13 +1176,26 @@ export async function getMarketingPageData(
     orderBy: { period: "desc" },
     select: {
       period: true,
-      platformRankings: { select: { platform: true, rank: true, totalInMarket: true, rating: true } },
+      platformRankings: {
+        select: {
+          platform: true,
+          rank: true,
+          totalInMarket: true,
+          rating: true,
+        },
+      },
     },
   });
   const rankHistory: RankHistoryRow[] = historyPeriods.map((p) => {
     const cell = (pl: string): RankHistoryCell | null => {
       const r = p.platformRankings.find((x) => x.platform === pl);
-      return r ? { rank: r.rank, totalInMarket: r.totalInMarket, rating: r.rating ? r.rating.toNumber() : null } : null;
+      return r
+        ? {
+            rank: r.rank,
+            totalInMarket: r.totalInMarket,
+            rating: r.rating ? r.rating.toNumber() : null,
+          }
+        : null;
     };
     return {
       period: dateToPeriod(p.period),
@@ -1114,7 +1211,9 @@ export async function getMarketingPageData(
   const prevTm = previous?.tripadvisorMetrics[0];
   let tripadvisor: MarketingPageData["tripadvisor"] = null;
   if (tm) {
-    const taRank = current.platformRankings.find((r) => r.platform === "TRIPADVISOR");
+    const taRank = current.platformRankings.find(
+      (r) => r.platform === "TRIPADVISOR",
+    );
     const mom = (cur: number, prev: number | undefined) =>
       prev === undefined ? null : momChange(cur, prev);
     tripadvisor = {
@@ -1123,17 +1222,57 @@ export async function getMarketingPageData(
       rating: tm.avgRating.toNumber(),
       area: property.area,
       metrics: [
-        { key: "impressions", label: "Listing Impressions", value: tm.impressions, mom: mom(tm.impressions, prevTm?.impressions) },
-        { key: "pageVisitors", label: "Page Visitors", value: tm.pageVisitors, mom: mom(tm.pageVisitors, prevTm?.pageVisitors) },
-        { key: "newReviews", label: "New Reviews", value: tm.newReviews, mom: mom(tm.newReviews, prevTm?.newReviews) },
-        { key: "websiteClicks", label: "Website Clicks", value: tm.websiteClicks, mom: mom(tm.websiteClicks, prevTm?.websiteClicks) },
-        { key: "mapViews", label: "Map Views", value: tm.mapViews, mom: mom(tm.mapViews, prevTm?.mapViews) },
-        { key: "phoneCalls", label: "Phone Calls", value: tm.phoneCalls, mom: mom(tm.phoneCalls, prevTm?.phoneCalls) },
+        {
+          key: "impressions",
+          label: "Listing Impressions",
+          value: tm.impressions,
+          mom: mom(tm.impressions, prevTm?.impressions),
+        },
+        {
+          key: "pageVisitors",
+          label: "Page Visitors",
+          value: tm.pageVisitors,
+          mom: mom(tm.pageVisitors, prevTm?.pageVisitors),
+        },
+        {
+          key: "newReviews",
+          label: "New Reviews",
+          value: tm.newReviews,
+          mom: mom(tm.newReviews, prevTm?.newReviews),
+        },
+        {
+          key: "websiteClicks",
+          label: "Website Clicks",
+          value: tm.websiteClicks,
+          mom: mom(tm.websiteClicks, prevTm?.websiteClicks),
+        },
+        {
+          key: "mapViews",
+          label: "Map Views",
+          value: tm.mapViews,
+          mom: mom(tm.mapViews, prevTm?.mapViews),
+        },
+        {
+          key: "phoneCalls",
+          label: "Phone Calls",
+          value: tm.phoneCalls,
+          mom: mom(tm.phoneCalls, prevTm?.phoneCalls),
+        },
       ],
     };
   }
 
-  return { ...base, hasData: true, ads, roasTrend, spendRevenue, rankCards, rankTrend, rankHistory, tripadvisor };
+  return {
+    ...base,
+    hasData: true,
+    ads,
+    roasTrend,
+    spendRevenue,
+    rankCards,
+    rankTrend,
+    rankHistory,
+    tripadvisor,
+  };
 }
 
 // ─── Restaurant page (aggregated) ────────────────────────────────────────────
@@ -1242,7 +1381,12 @@ function buildTripadvisorSummary(
 ): TripadvisorSummary | null {
   if (!tm) return null;
   const rep = (d: Prisma.Decimal | null) => (d == null ? null : d.toNumber());
-  const metric = (key: string, label: string, value: number, reported: number | null): TripMetric => ({
+  const metric = (
+    key: string,
+    label: string,
+    value: number,
+    reported: number | null,
+  ): TripMetric => ({
     key,
     label,
     value,
@@ -1250,19 +1394,61 @@ function buildTripadvisorSummary(
     reportedMom: reported,
   });
   const metrics: TripMetric[] = [
-    metric("impressions", "Listing Impressions", tm.impressions, rep(tm.impressionsMom)),
-    metric("pageVisitors", "Unique Page Visitors", tm.pageVisitors, rep(tm.pageVisitorsMom)),
+    metric(
+      "impressions",
+      "Listing Impressions",
+      tm.impressions,
+      rep(tm.impressionsMom),
+    ),
+    metric(
+      "pageVisitors",
+      "Unique Page Visitors",
+      tm.pageVisitors,
+      rep(tm.pageVisitorsMom),
+    ),
     metric("newReviews", "New Reviews", tm.newReviews, rep(tm.newReviewsMom)),
     metric("qrReviews", "QR Code Reviews", tm.qrReviews ?? 0, null),
-    metric("photoViews", "Photo Views", tm.photoViews ?? 0, rep(tm.photoViewsMom)),
-    metric("videoViews", "Video Views", tm.videoViews ?? 0, rep(tm.videoViewsMom)),
-    metric("specialOfferClicks", "Special Offer Clicks", tm.specialOfferClicks ?? 0, rep(tm.specialOfferClicksMom)),
-    metric("updateViews", "Update Views", tm.updateViews ?? 0, rep(tm.updateViewsMom)),
+    metric(
+      "photoViews",
+      "Photo Views",
+      tm.photoViews ?? 0,
+      rep(tm.photoViewsMom),
+    ),
+    metric(
+      "videoViews",
+      "Video Views",
+      tm.videoViews ?? 0,
+      rep(tm.videoViewsMom),
+    ),
+    metric(
+      "specialOfferClicks",
+      "Special Offer Clicks",
+      tm.specialOfferClicks ?? 0,
+      rep(tm.specialOfferClicksMom),
+    ),
+    metric(
+      "updateViews",
+      "Update Views",
+      tm.updateViews ?? 0,
+      rep(tm.updateViewsMom),
+    ),
     ...(opts?.includeMenuViews === false
       ? []
-      : [metric("menuViews", "Menu Views", tm.menuViews ?? 0, rep(tm.menuViewsMom))]),
+      : [
+          metric(
+            "menuViews",
+            "Menu Views",
+            tm.menuViews ?? 0,
+            rep(tm.menuViewsMom),
+          ),
+        ]),
     metric("phoneCalls", "Phone Calls", tm.phoneCalls, rep(tm.phoneCallsMom)),
-    metric("websiteClicks", "Website Clicks", tm.websiteClicks, rep(tm.websiteClicksMom)),
+    metric(
+      "websiteClicks",
+      "Website Clicks",
+      tm.websiteClicks,
+      rep(tm.websiteClicksMom),
+    ),
     metric("mapViews", "Map Views", tm.mapViews, rep(tm.mapViewsMom)),
   ];
   return {
@@ -1276,7 +1462,12 @@ function buildTripadvisorSummary(
 }
 
 export interface RestaurantPageData {
-  property: { code: string; name: string; area: string; restaurantName: string };
+  property: {
+    code: string;
+    name: string;
+    area: string;
+    restaurantName: string;
+  };
   period: string;
   hasData: boolean;
   status: string | null;
@@ -1312,8 +1503,10 @@ const MEAL_ORDER = ["BREAKFAST", "LUNCH", "DINNER"];
 /** Bucket a free-text F&B source name into In-House / Outsider / Platform. */
 function classifyFnbSource(name: string): FnbSourceCategory {
   const n = name.toLowerCase();
-  if (/chope|grab|gojek|go-?food|traveloka|delivery|online/.test(n)) return "PLATFORM";
-  if (/in.?house|house|hotel|villa|resident|guest|stay/.test(n)) return "IN_HOUSE";
+  if (/chope|grab|gojek|go-?food|traveloka|delivery|online/.test(n))
+    return "PLATFORM";
+  if (/in.?house|house|hotel|villa|resident|guest|stay/.test(n))
+    return "IN_HOUSE";
   return "OUTSIDER";
 }
 
@@ -1341,7 +1534,19 @@ export async function getRestaurantPageData(
           gokaiReports: true,
           adsPerformance: { where: { unit: "RESTAURANT" } },
           tripadvisorMetrics: { where: { unit: "RESTAURANT" } },
-          narrativeContent: { where: { section: { in: ["RESTAURANT_OVERVIEW", "ACQUISITION_SPLIT", "CHOPE_SUMMARY", "GOKAI_SUMMARY", "TRIPADVISOR_SUMMARY"] } } },
+          narrativeContent: {
+            where: {
+              section: {
+                in: [
+                  "RESTAURANT_OVERVIEW",
+                  "ACQUISITION_SPLIT",
+                  "CHOPE_SUMMARY",
+                  "GOKAI_SUMMARY",
+                  "TRIPADVISOR_SUMMARY",
+                ],
+              },
+            },
+          },
         },
       },
     },
@@ -1388,14 +1593,23 @@ export async function getRestaurantPageData(
       narrative: null,
     };
   }
-  const previous = property.periods.find((p) => p.period.getTime() < selectedDate.getTime());
+  const previous = property.periods.find(
+    (p) => p.period.getTime() < selectedDate.getTime(),
+  );
 
   // Meal-period performance
   const mealSorted = [...current.fnbSales].sort(
-    (a, b) => MEAL_ORDER.indexOf(a.mealPeriod) - MEAL_ORDER.indexOf(b.mealPeriod),
+    (a, b) =>
+      MEAL_ORDER.indexOf(a.mealPeriod) - MEAL_ORDER.indexOf(b.mealPeriod),
   );
-  const restaurantRevenueActual = mealSorted.reduce((s, m) => s + m.revenueActual.toNumber(), 0);
-  const restaurantRevenueBudget = mealSorted.reduce((s, m) => s + m.revenueBudget.toNumber(), 0);
+  const restaurantRevenueActual = mealSorted.reduce(
+    (s, m) => s + m.revenueActual.toNumber(),
+    0,
+  );
+  const restaurantRevenueBudget = mealSorted.reduce(
+    (s, m) => s + m.revenueBudget.toNumber(),
+    0,
+  );
   const meals: MealRow[] = mealSorted.map((m) => {
     const revenueActual = m.revenueActual.toNumber();
     const revenueBudget = m.revenueBudget.toNumber();
@@ -1407,7 +1621,10 @@ export async function getRestaurantPageData(
       revenueBudget,
       avgCheckActual: avgCheck(revenueActual, m.coversActual),
       avgCheckBudget: avgCheck(revenueBudget, m.coversBudget),
-      pctOfRevenue: restaurantRevenueActual > 0 ? (revenueActual / restaurantRevenueActual) * 100 : 0,
+      pctOfRevenue:
+        restaurantRevenueActual > 0
+          ? (revenueActual / restaurantRevenueActual) * 100
+          : 0,
     };
   });
 
@@ -1417,10 +1634,16 @@ export async function getRestaurantPageData(
     mealSorted.length > 0
       ? {
           covers: { actual: coversActual, budget: coversBudget },
-          revenue: { actual: restaurantRevenueActual, budget: restaurantRevenueBudget },
+          revenue: {
+            actual: restaurantRevenueActual,
+            budget: restaurantRevenueBudget,
+          },
           avgCheckActual: avgCheck(restaurantRevenueActual, coversActual),
           avgCheckBudget: avgCheck(restaurantRevenueBudget, coversBudget),
-          revenueAchievementPct: achievementPct(restaurantRevenueActual, restaurantRevenueBudget),
+          revenueAchievementPct: achievementPct(
+            restaurantRevenueActual,
+            restaurantRevenueBudget,
+          ),
         }
       : null;
 
@@ -1442,7 +1665,11 @@ export async function getRestaurantPageData(
 
   // Acquisition mix (free-text channel, stored as ratios → display percents).
   const acquisition: AcqRow[] = [...current.fnbAcquisition]
-    .sort((a, b) => channelSortKey(a.channel) - channelSortKey(b.channel) || a.channel.localeCompare(b.channel))
+    .sort(
+      (a, b) =>
+        channelSortKey(a.channel) - channelSortKey(b.channel) ||
+        a.channel.localeCompare(b.channel),
+    )
     .map((r) => ({
       channel: r.channel,
       label: channelLabel(r.channel),
@@ -1475,8 +1702,11 @@ export async function getRestaurantPageData(
         directBookings: chopeRow.directBookings,
         directCovers: chopeRow.directCovers,
         averagePartySize:
-          chopeRow.fulfilledBookings > 0 ? chopeRow.fulfilledCovers / chopeRow.fulfilledBookings : null,
-        revenuePctGiven: chopeRow.revenuePct != null ? chopeRow.revenuePct.toNumber() : null,
+          chopeRow.fulfilledBookings > 0
+            ? chopeRow.fulfilledCovers / chopeRow.fulfilledBookings
+            : null,
+        revenuePctGiven:
+          chopeRow.revenuePct != null ? chopeRow.revenuePct.toNumber() : null,
         // Prefer the given % from the screenshot; else derive from revenue.
         pctOfRestaurantRevenue:
           chopeRow.revenuePct != null
@@ -1490,7 +1720,11 @@ export async function getRestaurantPageData(
   // Daily online bookings by source (Chope/Grab vs restaurant channels).
   const chopeDaily: ChopeDailyPoint[] = [...current.chopeDaily]
     .sort((a, b) => a.day - b.day)
-    .map((d) => ({ day: d.day, platformBookings: d.platformBookings, directBookings: d.directBookings }));
+    .map((d) => ({
+      day: d.day,
+      platformBookings: d.platformBookings,
+      directBookings: d.directBookings,
+    }));
 
   // Gokai (prefer RESTAURANT unit, fall back to HOTEL)
   const pickGokai = (p: typeof current | undefined) =>
@@ -1503,30 +1737,107 @@ export async function getRestaurantPageData(
     const rep = (d: Prisma.Decimal | null) => (d != null ? d.toNumber() : null);
     // Prefer the MoM % reported on the Gokai dashboard; else compute it from the
     // previous period when that exists.
-    const momOf = (reported: number | null, cur: number, prev: number | undefined) =>
-      reported != null ? reported : prev === undefined ? null : momChange(cur, prev);
+    const momOf = (
+      reported: number | null,
+      cur: number,
+      prev: number | undefined,
+    ) =>
+      reported != null
+        ? reported
+        : prev === undefined
+          ? null
+          : momChange(cur, prev);
     gokai = {
       unit: gCur.unit,
       metrics: [
-        { key: "signups", label: "Guests Added", value: gCur.signups, format: "number", mom: momOf(rep(gCur.signupsMom), gCur.signups, gPrev?.signups), reportedMom: rep(gCur.signupsMom) },
-        { key: "openRate", label: "Guest Journey Open Rate", value: gCur.openRatePct.toNumber() * 100, format: "pct", mom: momOf(rep(gCur.openRateMom), gCur.openRatePct.toNumber(), gPrev?.openRatePct.toNumber()), reportedMom: rep(gCur.openRateMom) },
-        { key: "ctr", label: "Guest Journey Click-through Rate", value: gCur.ctrPct.toNumber() * 100, format: "pct", mom: momOf(rep(gCur.ctrMom), gCur.ctrPct.toNumber(), gPrev?.ctrPct.toNumber()), reportedMom: rep(gCur.ctrMom) },
-        { key: "survey", label: "Pre-arrival Survey Completion", value: gCur.surveyCompletionPct.toNumber() * 100, format: "pct", mom: momOf(rep(gCur.surveyMom), gCur.surveyCompletionPct.toNumber(), gPrev?.surveyCompletionPct.toNumber()), reportedMom: rep(gCur.surveyMom) },
-        { key: "upsellSales", label: "Upsell Sales", value: gCur.upsellSales, format: "number", mom: momOf(rep(gCur.upsellSalesMom), gCur.upsellSales, gPrev?.upsellSales), reportedMom: rep(gCur.upsellSalesMom) },
-        { key: "upsellRevenue", label: "Upsell Revenue", value: gCur.upsellRevenue.toNumber(), format: "idr", mom: momOf(rep(gCur.upsellRevenueMom), gCur.upsellRevenue.toNumber(), gPrev?.upsellRevenue.toNumber()), reportedMom: rep(gCur.upsellRevenueMom) },
+        {
+          key: "signups",
+          label: "Guests Added",
+          value: gCur.signups,
+          format: "number",
+          mom: momOf(rep(gCur.signupsMom), gCur.signups, gPrev?.signups),
+          reportedMom: rep(gCur.signupsMom),
+        },
+        {
+          key: "openRate",
+          label: "Guest Journey Open Rate",
+          value: gCur.openRatePct.toNumber() * 100,
+          format: "pct",
+          mom: momOf(
+            rep(gCur.openRateMom),
+            gCur.openRatePct.toNumber(),
+            gPrev?.openRatePct.toNumber(),
+          ),
+          reportedMom: rep(gCur.openRateMom),
+        },
+        {
+          key: "ctr",
+          label: "Guest Journey Click-through Rate",
+          value: gCur.ctrPct.toNumber() * 100,
+          format: "pct",
+          mom: momOf(
+            rep(gCur.ctrMom),
+            gCur.ctrPct.toNumber(),
+            gPrev?.ctrPct.toNumber(),
+          ),
+          reportedMom: rep(gCur.ctrMom),
+        },
+        {
+          key: "survey",
+          label: "Pre-arrival Survey Completion",
+          value: gCur.surveyCompletionPct.toNumber() * 100,
+          format: "pct",
+          mom: momOf(
+            rep(gCur.surveyMom),
+            gCur.surveyCompletionPct.toNumber(),
+            gPrev?.surveyCompletionPct.toNumber(),
+          ),
+          reportedMom: rep(gCur.surveyMom),
+        },
+        {
+          key: "upsellSales",
+          label: "Upsell Sales",
+          value: gCur.upsellSales,
+          format: "number",
+          mom: momOf(
+            rep(gCur.upsellSalesMom),
+            gCur.upsellSales,
+            gPrev?.upsellSales,
+          ),
+          reportedMom: rep(gCur.upsellSalesMom),
+        },
+        {
+          key: "upsellRevenue",
+          label: "Upsell Revenue",
+          value: gCur.upsellRevenue.toNumber(),
+          format: "idr",
+          mom: momOf(
+            rep(gCur.upsellRevenueMom),
+            gCur.upsellRevenue.toNumber(),
+            gPrev?.upsellRevenue.toNumber(),
+          ),
+          reportedMom: rep(gCur.upsellRevenueMom),
+        },
       ],
     };
   }
 
   // Ads (unit=RESTAURANT), oldest → newest for the ROAS trend
   const asc = [...property.periods].reverse();
-  const { ads, spendRevenue, roasTrend } = buildAdsBlock(current.adsPerformance, asc);
+  const { ads, spendRevenue, roasTrend } = buildAdsBlock(
+    current.adsPerformance,
+    asc,
+  );
 
   // Tripadvisor (unit=RESTAURANT). Rank/rating + all engagement metrics come from
   // the row. MoM is ONLY the Tripadvisor report's own "vs previous period" % — we
   // do not compute a month-over-month, so a metric the report shows without an
   // arrow (new reviews, etc.) simply shows no change, matching the report.
-  const tripadvisor = buildTripadvisorSummary(current.tripadvisorMetrics[0], property.area, "restaurants");
+  const tripadvisor = buildTripadvisorSummary(
+    current.tripadvisorMetrics[0],
+    property.area,
+    "restaurants",
+  );
 
   const narrAt = (section: string) => {
     const n = current.narrativeContent.find((x) => x.section === section);
@@ -1633,7 +1944,17 @@ export async function getSpaPageData(
           gokaiReports: true,
           adsPerformance: { where: { unit: "SPA" } },
           tripadvisorMetrics: { where: { unit: "SPA" } },
-          narrativeContent: { where: { section: { in: ["SPA_OVERVIEW", "GOKAI_SPA_SUMMARY", "TRIPADVISOR_SPA_SUMMARY"] } } },
+          narrativeContent: {
+            where: {
+              section: {
+                in: [
+                  "SPA_OVERVIEW",
+                  "GOKAI_SPA_SUMMARY",
+                  "TRIPADVISOR_SPA_SUMMARY",
+                ],
+              },
+            },
+          },
         },
       },
     },
@@ -1673,11 +1994,15 @@ export async function getSpaPageData(
       tripadvisorNarrative: null,
     };
   }
-  const previous = property.periods.find((p) => p.period.getTime() < selectedDate.getTime());
+  const previous = property.periods.find(
+    (p) => p.period.getTime() < selectedDate.getTime(),
+  );
 
   // Guest-segment performance
   const segSorted = [...current.spaSales].sort(
-    (a, b) => SPA_SEGMENT_ORDER.indexOf(a.guestSegment) - SPA_SEGMENT_ORDER.indexOf(b.guestSegment),
+    (a, b) =>
+      SPA_SEGMENT_ORDER.indexOf(a.guestSegment) -
+      SPA_SEGMENT_ORDER.indexOf(b.guestSegment),
   );
   const segments: SpaSegmentRow[] = segSorted.map((s) => {
     const revenueActual = s.revenueActual.toNumber();
@@ -1723,7 +2048,10 @@ export async function getSpaPageData(
 
   // Ads (unit=SPA)
   const asc = [...property.periods].reverse();
-  const { ads, spendRevenue, roasTrend } = buildAdsBlock(current.adsPerformance, asc);
+  const { ads, spendRevenue, roasTrend } = buildAdsBlock(
+    current.adsPerformance,
+    asc,
+  );
 
   // Gokai (prefer SPA unit, fall back to HOTEL) — product/upsell focus
   const pickGokai = (p: typeof current | undefined) =>
@@ -1736,15 +2064,63 @@ export async function getSpaPageData(
     const rep = (d: Prisma.Decimal | null) => (d != null ? d.toNumber() : null);
     // Prefer the MoM % reported on each Gokai card (e.g. Product Views
     // "+87.5% from last month"); else compute it from the previous period.
-    const momOf = (reported: number | null, cur: number, prev: number | undefined) =>
-      reported != null ? reported : prev === undefined ? null : momChange(cur, prev);
+    const momOf = (
+      reported: number | null,
+      cur: number,
+      prev: number | undefined,
+    ) =>
+      reported != null
+        ? reported
+        : prev === undefined
+          ? null
+          : momChange(cur, prev);
     gokai = {
       unit: gCur.unit,
       metrics: [
-        { key: "productViews", label: "Product Views", value: gCur.productViews, format: "number", mom: momOf(rep(gCur.productViewsMom), gCur.productViews, gPrev?.productViews), reportedMom: rep(gCur.productViewsMom) },
-        { key: "upsellSales", label: "Upsell Sales", value: gCur.upsellSales, format: "number", mom: momOf(rep(gCur.upsellSalesMom), gCur.upsellSales, gPrev?.upsellSales), reportedMom: rep(gCur.upsellSalesMom) },
-        { key: "upsellRevenue", label: "Upsell Revenue", value: gCur.upsellRevenue.toNumber(), format: "idr", mom: momOf(rep(gCur.upsellRevenueMom), gCur.upsellRevenue.toNumber(), gPrev?.upsellRevenue.toNumber()), reportedMom: rep(gCur.upsellRevenueMom) },
-        { key: "refunds", label: "Refunds", value: gCur.refunds, format: "number", mom: momOf(rep(gCur.refundsMom), gCur.refunds, gPrev?.refunds), reportedMom: rep(gCur.refundsMom) },
+        {
+          key: "productViews",
+          label: "Product Views",
+          value: gCur.productViews,
+          format: "number",
+          mom: momOf(
+            rep(gCur.productViewsMom),
+            gCur.productViews,
+            gPrev?.productViews,
+          ),
+          reportedMom: rep(gCur.productViewsMom),
+        },
+        {
+          key: "upsellSales",
+          label: "Upsell Sales",
+          value: gCur.upsellSales,
+          format: "number",
+          mom: momOf(
+            rep(gCur.upsellSalesMom),
+            gCur.upsellSales,
+            gPrev?.upsellSales,
+          ),
+          reportedMom: rep(gCur.upsellSalesMom),
+        },
+        {
+          key: "upsellRevenue",
+          label: "Upsell Revenue",
+          value: gCur.upsellRevenue.toNumber(),
+          format: "idr",
+          mom: momOf(
+            rep(gCur.upsellRevenueMom),
+            gCur.upsellRevenue.toNumber(),
+            gPrev?.upsellRevenue.toNumber(),
+          ),
+          reportedMom: rep(gCur.upsellRevenueMom),
+        },
+        {
+          key: "refunds",
+          label: "Refunds",
+          value: gCur.refunds,
+          format: "number",
+          mom: momOf(rep(gCur.refundsMom), gCur.refunds, gPrev?.refunds),
+          reportedMom: rep(gCur.refundsMom),
+        },
       ],
     };
   }
@@ -1861,7 +2237,12 @@ export interface BookingOverviewData {
   pageToBookingVsMkt: number | null;
   availabilityPct: number;
   availabilityVsMkt: number | null;
-  availability: { month: string; monthLabel: string; yourPct: number; marketPct: number }[];
+  availability: {
+    month: string;
+    monthLabel: string;
+    yourPct: number;
+    marketPct: number;
+  }[];
 }
 
 export interface SojernChartRow {
@@ -1928,7 +2309,19 @@ export async function getMarketPageData(
           bookingOverviewAvail: { orderBy: { statMonth: "asc" } },
           sojernOverview: true,
           sojernIndexPoints: true,
-          narrativeContent: { where: { section: { in: ["MARKET_INTEL", "MARKET_AREA_SUMMARY", "BOOKING_WINDOW_SUMMARY", "BOOKING_OVERVIEW_SUMMARY", "SOJERN_SUMMARY"] } } },
+          narrativeContent: {
+            where: {
+              section: {
+                in: [
+                  "MARKET_INTEL",
+                  "MARKET_AREA_SUMMARY",
+                  "BOOKING_WINDOW_SUMMARY",
+                  "BOOKING_OVERVIEW_SUMMARY",
+                  "SOJERN_SUMMARY",
+                ],
+              },
+            },
+          },
         },
       },
     },
@@ -1977,7 +2370,10 @@ export async function getMarketPageData(
   for (const bp of rp.bookingPace) {
     const key = dateToPeriod(bp.targetMonth);
     const existing = paceByMonth.get(key);
-    if (!existing || bp.snapshotDate.getTime() > existing.snapshotDate.getTime()) {
+    if (
+      !existing ||
+      bp.snapshotDate.getTime() > existing.snapshotDate.getTime()
+    ) {
       paceByMonth.set(key, bp);
     }
   }
@@ -1986,8 +2382,12 @@ export async function getMarketPageData(
     .slice(0, 6)
     .map(([key, bp]) => {
       const otbOcc = bp.occupancyOnBooks.toNumber() * 100;
-      const prevOcc = bp.previousSnapshotOcc ? bp.previousSnapshotOcc.toNumber() * 100 : null;
-      const marketDemand = bp.marketDemandPct ? bp.marketDemandPct.toNumber() * 100 : null;
+      const prevOcc = bp.previousSnapshotOcc
+        ? bp.previousSnapshotOcc.toNumber() * 100
+        : null;
+      const marketDemand = bp.marketDemandPct
+        ? bp.marketDemandPct.toNumber() * 100
+        : null;
       return {
         targetMonth: key,
         monthLabel: periodMonthShort(key),
@@ -2000,7 +2400,10 @@ export async function getMarketPageData(
       };
     });
   const paceAsOf = pace.length
-    ? pace.reduce((m, r) => (r.snapshotDate > m ? r.snapshotDate : m), pace[0]!.snapshotDate)
+    ? pace.reduce(
+        (m, r) => (r.snapshotDate > m ? r.snapshotDate : m),
+        pace[0]!.snapshotDate,
+      )
     : null;
 
   // 6-month occupancy forecast
@@ -2105,7 +2508,9 @@ export async function getMarketPageData(
       }));
     bookingWindow = {
       windowLabel: first.windowLabel,
-      dataAsOf: first.dataAsOf ? first.dataAsOf.toISOString().slice(0, 10) : null,
+      dataAsOf: first.dataAsOf
+        ? first.dataAsOf.toISOString().slice(0, 10)
+        : null,
       totalBookedRooms: first.totalBookedRooms,
       buckets,
     };
@@ -2135,7 +2540,12 @@ export async function getMarketPageData(
       availabilityVsMkt: rep(bo.availabilityVsMkt),
       availability: rp.bookingOverviewAvail.map((a) => {
         const month = dateToPeriod(a.statMonth);
-        return { month, monthLabel: periodMonthShort(month), yourPct: a.yourPct.toNumber(), marketPct: a.marketPct.toNumber() };
+        return {
+          month,
+          monthLabel: periodMonthShort(month),
+          yourPct: a.yourPct.toNumber(),
+          marketPct: a.marketPct.toNumber(),
+        };
       }),
     };
   }
@@ -2151,12 +2561,15 @@ export async function getMarketPageData(
       valuePct: p.valuePct.toNumber(),
     }));
     const years = [...new Set(pts.map((p) => p.year))].sort((a, b) => a - b);
-    const byKey = new Map(pts.map((p) => [`${p.metric}-${p.year}-${p.month}`, p.valuePct]));
+    const byKey = new Map(
+      pts.map((p) => [`${p.metric}-${p.year}-${p.month}`, p.valuePct]),
+    );
     const buildRows = (metric: string): SojernChartRow[] =>
       SOJERN_MONTH_LABELS.map((label, idx) => {
         const month = idx + 1;
         const row: SojernChartRow = { month: label };
-        for (const y of years) row[String(y)] = byKey.get(`${metric}-${y}-${month}`) ?? null;
+        for (const y of years)
+          row[String(y)] = byKey.get(`${metric}-${y}-${month}`) ?? null;
         return row;
       });
     sojern = {
@@ -2254,7 +2667,13 @@ export interface InfluencerRow {
 }
 
 export interface SocialPageData {
-  property: { code: string; name: string; area: string; restaurantName: string; spaName: string };
+  property: {
+    code: string;
+    name: string;
+    area: string;
+    restaurantName: string;
+    spaName: string;
+  };
   period: string;
   hasData: boolean;
   units: SocialUnitData[];
@@ -2262,7 +2681,12 @@ export interface SocialPageData {
 }
 
 const SOCIAL_UNITS = ["HOTEL", "RESTAURANT", "SPA"] as const;
-const SOCIAL_PLATFORMS = ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"] as const;
+const SOCIAL_PLATFORMS = [
+  "INSTAGRAM",
+  "FACEBOOK",
+  "TIKTOK",
+  "YOUTUBE",
+] as const;
 const SOCIAL_METRICS: { key: SocialMetricKey; label: string }[] = [
   { key: "impressions", label: "Impressions" },
   { key: "reach", label: "Reach" },
@@ -2271,7 +2695,11 @@ const SOCIAL_METRICS: { key: SocialMetricKey; label: string }[] = [
   { key: "profileVisits", label: "Profile Visits" },
   { key: "followersGained", label: "Followers Gained" },
 ];
-const SUMMARY_UP: SocialMetricKey[] = ["reach", "interactions", "followersGained"];
+const SUMMARY_UP: SocialMetricKey[] = [
+  "reach",
+  "interactions",
+  "followersGained",
+];
 const SUMMARY_WATCH: SocialMetricKey[] = ["profileVisits", "linkClicks"];
 const METRIC_PHRASE: Record<SocialMetricKey, string> = {
   impressions: "impressions",
@@ -2298,17 +2726,55 @@ const SOC_NOUN: Record<SocialMetricKey, string> = {
   profileVisits: "profile visits",
   followersGained: "followers",
 };
-const SOC_VERB: Record<Exclude<SocialMetricKey, "followersGained">, { up: string; down: string; flat: string; none: string }> = {
-  impressions: { up: "rose to", down: "declined to", flat: "held at", none: "reached" },
-  reach: { up: "increased to", down: "fell to", flat: "held at", none: "totalled" },
-  interactions: { up: "climbed to", down: "eased to", flat: "held at", none: "came in at" },
-  linkClicks: { up: "grew to", down: "dropped to", flat: "held at", none: "registered" },
-  profileVisits: { up: "rose to", down: "slipped to", flat: "held at", none: "stood at" },
+const SOC_VERB: Record<
+  Exclude<SocialMetricKey, "followersGained">,
+  { up: string; down: string; flat: string; none: string }
+> = {
+  impressions: {
+    up: "rose to",
+    down: "declined to",
+    flat: "held at",
+    none: "reached",
+  },
+  reach: {
+    up: "increased to",
+    down: "fell to",
+    flat: "held at",
+    none: "totalled",
+  },
+  interactions: {
+    up: "climbed to",
+    down: "eased to",
+    flat: "held at",
+    none: "came in at",
+  },
+  linkClicks: {
+    up: "grew to",
+    down: "dropped to",
+    flat: "held at",
+    none: "registered",
+  },
+  profileVisits: {
+    up: "rose to",
+    down: "slipped to",
+    flat: "held at",
+    none: "stood at",
+  },
 };
 
 const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 /** Compact count for prose, e.g. 313423 → "313.4K", 1_106_039 → "1.1M". */
@@ -2335,7 +2801,11 @@ function joinAnd(parts: string[]): string {
  * like the Sales Highlight narrative (lead assessment, then each metric, then an
  * interpretive close). Returns null when the platform reported nothing.
  */
-function buildPlatformNarrative(platformLabel: string, metrics: SocialMetricCell[], monthLabel: string): string | null {
+function buildPlatformNarrative(
+  platformLabel: string,
+  metrics: SocialMetricCell[],
+  monthLabel: string,
+): string | null {
   const reported = metrics.filter((m) => m.value !== null);
   if (reported.length === 0) return null;
   const withMom = reported.filter((m) => m.mom !== null);
@@ -2346,9 +2816,19 @@ function buildPlatformNarrative(platformLabel: string, metrics: SocialMetricCell
   for (const m of reported) {
     if (m.key === "followersGained") continue; // placed last, phrased specially
     const v = m.value as number;
-    const verbs = SOC_VERB[m.key as Exclude<SocialMetricKey, "followersGained">];
-    const verb = m.mom === null ? verbs.none : m.mom > 0.05 ? verbs.up : m.mom < -0.05 ? verbs.down : verbs.flat;
-    clauses.push(`${SOC_NOUN[m.key]} ${verb} ${socialCompact(v)}${socialMomTag(m.mom)}`);
+    const verbs =
+      SOC_VERB[m.key as Exclude<SocialMetricKey, "followersGained">];
+    const verb =
+      m.mom === null
+        ? verbs.none
+        : m.mom > 0.05
+          ? verbs.up
+          : m.mom < -0.05
+            ? verbs.down
+            : verbs.flat;
+    clauses.push(
+      `${SOC_NOUN[m.key]} ${verb} ${socialCompact(v)}${socialMomTag(m.mom)}`,
+    );
   }
   const fol = reported.find((m) => m.key === "followersGained");
   if (fol) {
@@ -2416,11 +2896,15 @@ export async function getSocialPageData(
     period,
   };
 
-  const current = property.periods.find((p) => p.period.getTime() === selectedDate.getTime());
+  const current = property.periods.find(
+    (p) => p.period.getTime() === selectedDate.getTime(),
+  );
   if (!current) {
     return { ...base, hasData: false, units: [], influencers: [] };
   }
-  const previous = property.periods.find((p) => p.period.getTime() < selectedDate.getTime());
+  const previous = property.periods.find(
+    (p) => p.period.getTime() < selectedDate.getTime(),
+  );
   const asc = [...property.periods].reverse();
 
   const pctStr = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
@@ -2428,30 +2912,50 @@ export async function getSocialPageData(
   // A monthly social metric of 0 is treated as "not reported" (e.g. a metric
   // Metricool doesn't serve for this account): excluded from the value shown,
   // MoM, the trend and the summary, so it never reads as a false −100% drop.
-  const reported = (n: number | null | undefined): number | null => (n === 0 || n == null ? null : n);
+  const reported = (n: number | null | undefined): number | null =>
+    n === 0 || n == null ? null : n;
 
   const [py, pm] = period.split("-").map(Number);
   const monthLabel = `${MONTH_NAMES[(pm ?? 1) - 1] ?? ""} ${py ?? ""}`.trim();
 
   const units: SocialUnitData[] = SOCIAL_UNITS.map((unit) => {
     const platforms: SocialPlatformCard[] = SOCIAL_PLATFORMS.map((platform) => {
-      const cur = current.socialMediaMetrics.find((m) => m.unit === unit && m.platform === platform);
-      const prev = previous?.socialMediaMetrics.find((m) => m.unit === unit && m.platform === platform);
-      const metrics: SocialMetricCell[] = SOCIAL_METRICS.map(({ key, label }) => {
-        const value = reported(cur?.[key]);
-        const prevVal = reported(prev?.[key]);
-        const trend = asc
-          .map((p) => reported(p.socialMediaMetrics.find((m) => m.unit === unit && m.platform === platform)?.[key]))
-          .filter((v): v is number => v !== null);
-        return {
-          key,
-          label,
-          value,
-          mom: value !== null && prevVal !== null ? momChange(value, prevVal) : null,
-          trend,
-        };
-      });
-      const narrative = buildPlatformNarrative(SOCIAL_PLATFORM_LABEL[platform] ?? platform, metrics, monthLabel);
+      const cur = current.socialMediaMetrics.find(
+        (m) => m.unit === unit && m.platform === platform,
+      );
+      const prev = previous?.socialMediaMetrics.find(
+        (m) => m.unit === unit && m.platform === platform,
+      );
+      const metrics: SocialMetricCell[] = SOCIAL_METRICS.map(
+        ({ key, label }) => {
+          const value = reported(cur?.[key]);
+          const prevVal = reported(prev?.[key]);
+          const trend = asc
+            .map((p) =>
+              reported(
+                p.socialMediaMetrics.find(
+                  (m) => m.unit === unit && m.platform === platform,
+                )?.[key],
+              ),
+            )
+            .filter((v): v is number => v !== null);
+          return {
+            key,
+            label,
+            value,
+            mom:
+              value !== null && prevVal !== null
+                ? momChange(value, prevVal)
+                : null,
+            trend,
+          };
+        },
+      );
+      const narrative = buildPlatformNarrative(
+        SOCIAL_PLATFORM_LABEL[platform] ?? platform,
+        metrics,
+        monthLabel,
+      );
       return { platform, hasData: !!cur, metrics, narrative };
     });
 
@@ -2459,32 +2963,54 @@ export async function getSocialPageData(
     // actually reported (non-zero) in BOTH months contribute — an unreported
     // metric (e.g. link clicks Metricool doesn't serve) is skipped, not a −100%.
     const curRows = current.socialMediaMetrics.filter((m) => m.unit === unit);
-    const prevRows = previous?.socialMediaMetrics.filter((m) => m.unit === unit) ?? [];
+    const prevRows =
+      previous?.socialMediaMetrics.filter((m) => m.unit === unit) ?? [];
     let summary: string | null = null;
     if (curRows.length > 0 && prevRows.length > 0) {
       const momOf = (key: SocialMetricKey): number | null => {
-        const cs = curRows.map((m) => reported(m[key])).filter((x): x is number => x !== null);
-        const ps = prevRows.map((m) => reported(m[key])).filter((x): x is number => x !== null);
+        const cs = curRows
+          .map((m) => reported(m[key]))
+          .filter((x): x is number => x !== null);
+        const ps = prevRows
+          .map((m) => reported(m[key]))
+          .filter((x): x is number => x !== null);
         if (cs.length === 0 || ps.length === 0) return null;
         const c = cs.reduce((s, v) => s + v, 0);
         const p = ps.reduce((s, v) => s + v, 0);
         return p > 0 ? momChange(c, p) : null;
       };
       const ups = SUMMARY_UP.map((k) => ({ k, mom: momOf(k) }))
-        .filter((x): x is { k: SocialMetricKey; mom: number } => x.mom !== null && x.mom > 0)
+        .filter(
+          (x): x is { k: SocialMetricKey; mom: number } =>
+            x.mom !== null && x.mom > 0,
+        )
         .sort((a, b) => b.mom - a.mom)
         .slice(0, 2);
       const downs = SUMMARY_WATCH.map((k) => ({ k, mom: momOf(k) }))
-        .filter((x): x is { k: SocialMetricKey; mom: number } => x.mom !== null && x.mom < 0)
+        .filter(
+          (x): x is { k: SocialMetricKey; mom: number } =>
+            x.mom !== null && x.mom < 0,
+        )
         .sort((a, b) => a.mom - b.mom)
         .slice(0, 2);
       const parts: string[] = [];
-      if (ups.length) parts.push(`Strong month: ${ups.map((x) => `${METRIC_PHRASE[x.k]} ${pctStr(x.mom)}`).join(", ")}`);
-      if (downs.length) parts.push(`watch: ${downs.map((x) => `${METRIC_PHRASE[x.k]} ${pctStr(x.mom)}`).join(", ")}`);
+      if (ups.length)
+        parts.push(
+          `Strong month: ${ups.map((x) => `${METRIC_PHRASE[x.k]} ${pctStr(x.mom)}`).join(", ")}`,
+        );
+      if (downs.length)
+        parts.push(
+          `watch: ${downs.map((x) => `${METRIC_PHRASE[x.k]} ${pctStr(x.mom)}`).join(", ")}`,
+        );
       summary = parts.length ? `${parts.join("; ")}.` : null;
     }
 
-    return { unit, hasData: platforms.some((pl) => pl.hasData), platforms, summary };
+    return {
+      unit,
+      hasData: platforms.some((pl) => pl.hasData),
+      platforms,
+      summary,
+    };
   });
 
   const influencers: InfluencerRow[] = [...current.influencerCollabs]
@@ -2518,7 +3044,13 @@ export interface PromoImageRow {
 }
 
 export interface PlansPageData {
-  property: { code: string; name: string; area: string; restaurantName: string; spaName: string };
+  property: {
+    code: string;
+    name: string;
+    area: string;
+    restaurantName: string;
+    spaName: string;
+  };
   period: string;
   hasData: boolean;
   sections: Record<string, PlanSectionBlocks>;
@@ -2532,6 +3064,7 @@ const PLAN_SECTIONS = [
   "MARKETING_PLAN",
   "SOCIAL_PLAN",
   "CONSORTIA",
+  "EMAIL_MARKETING",
   "MAGAZINE",
   "PR",
   "PROMOTIONS",
@@ -2572,17 +3105,27 @@ export async function getPlansPageData(
     period,
   };
 
-  const current = property.periods.find((p) => p.period.getTime() === selectedDate.getTime());
-  const previous = property.periods.find((p) => p.period.getTime() < selectedDate.getTime());
+  const current = property.periods.find(
+    (p) => p.period.getTime() === selectedDate.getTime(),
+  );
+  const previous = property.periods.find(
+    (p) => p.period.getTime() < selectedDate.getTime(),
+  );
 
-  const toBlock = (n: { content: string; aiGenerated: boolean } | undefined): NarrativeBlock | null =>
+  const toBlock = (
+    n: { content: string; aiGenerated: boolean } | undefined,
+  ): NarrativeBlock | null =>
     n ? { content: n.content, aiGenerated: n.aiGenerated } : null;
 
   const sections: Record<string, PlanSectionBlocks> = {};
   for (const sec of PLAN_SECTIONS) {
     sections[sec] = {
-      current: toBlock(current?.narrativeContent.find((n) => n.section === sec)),
-      previous: toBlock(previous?.narrativeContent.find((n) => n.section === sec)),
+      current: toBlock(
+        current?.narrativeContent.find((n) => n.section === sec),
+      ),
+      previous: toBlock(
+        previous?.narrativeContent.find((n) => n.section === sec),
+      ),
     };
   }
 
@@ -2616,7 +3159,12 @@ export interface RoomTypeRow {
 /** Shared: resolve stored room-type rows to display names (merging codes that
  * map to the same name) and compute each row's share of room revenue. */
 function toRoomTypeRows(
-  raw: { roomTypeName: string; roomNightsActual: number; adrActual: Prisma.Decimal; revenueActual: Prisma.Decimal }[],
+  raw: {
+    roomTypeName: string;
+    roomNightsActual: number;
+    adrActual: Prisma.Decimal;
+    revenueActual: Prisma.Decimal;
+  }[],
   nameByCode: Map<string, string>,
 ): RoomTypeRow[] {
   const resolved = resolveRoomTypeNames(
@@ -2747,7 +3295,10 @@ export async function getRoomsSummary(
       Math.max(a.actualRevenue, a.budgetRevenue),
   );
 
-  const roomTypes = toRoomTypeRows(rp.roomTypeProduction, await getRoomTypeNameMap(property.code));
+  const roomTypes = toRoomTypeRows(
+    rp.roomTypeProduction,
+    await getRoomTypeNameMap(property.code),
+  );
 
   const nationalities: NationalityRow[] = rp.nationality.map((n, i) => ({
     rank: i + 1,

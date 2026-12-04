@@ -22,6 +22,7 @@ const VALID_SECTIONS: NarrativeSection[] = [
   "MARKETING_PLAN",
   "SOCIAL_PLAN",
   "CONSORTIA",
+  "EMAIL_MARKETING",
   "MAGAZINE",
   "PR",
   "PROMOTIONS",
@@ -66,17 +67,26 @@ export async function POST(req: NextRequest) {
   }
 
   if (!property || !period || !content.trim()) {
-    return Response.json({ error: "property, period and content are required." }, { status: 400 });
+    return Response.json(
+      { error: "property, period and content are required." },
+      { status: 400 },
+    );
   }
   if (!VALID_SECTIONS.includes(section as NarrativeSection)) {
-    return Response.json({ error: `Unknown section "${section}".` }, { status: 400 });
+    return Response.json(
+      { error: `Unknown section "${section}".` },
+      { status: 400 },
+    );
   }
   const sec = section as NarrativeSection;
 
   const guard = await requireRole(["ADMIN", "EDITOR"]);
   if ("response" in guard) return guard.response;
   if (!canEditProperty(guard.user, property)) {
-    return Response.json({ error: `You don't have edit access to ${property}.` }, { status: 403 });
+    return Response.json(
+      { error: `You don't have edit access to ${property}.` },
+      { status: 403 },
+    );
   }
 
   const reportPeriod = await prisma.reportPeriod.findFirst({
@@ -84,10 +94,16 @@ export async function POST(req: NextRequest) {
     select: { id: true, status: true },
   });
   if (!reportPeriod) {
-    return Response.json({ error: "No report period found for this property/period." }, { status: 404 });
+    return Response.json(
+      { error: "No report period found for this property/period." },
+      { status: 404 },
+    );
   }
   if (reportPeriod.status === "FINAL") {
-    return Response.json({ error: "This period is FINAL and locked for edits." }, { status: 409 });
+    return Response.json(
+      { error: "This period is FINAL and locked for edits." },
+      { status: 409 },
+    );
   }
 
   const source = aiGenerated ? "ai" : "human";
@@ -99,7 +115,13 @@ export async function POST(req: NextRequest) {
       update: { content, aiGenerated },
     }),
     prisma.narrativeVersion.create({
-      data: { periodId: reportPeriod.id, section: sec, content, aiGenerated, source },
+      data: {
+        periodId: reportPeriod.id,
+        section: sec,
+        content,
+        aiGenerated,
+        source,
+      },
     }),
   ]);
 
