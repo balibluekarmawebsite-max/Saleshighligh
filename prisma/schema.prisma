@@ -956,6 +956,42 @@ model MarketingEvent {
   @@map("marketing_events")
 }
 
+enum MarketingProjectPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum MarketingProjectStatus {
+  ON_TRACK
+  AT_RISK
+  BLOCKED
+  DONE
+}
+
+/// A row in the Marketing OS Project Database — the team's project tracker
+/// (board / table). Group-wide, not per-property. `stage` is a free-text
+/// pipeline step (suggested set in lib/marketing-os/projects.ts) so teams can
+/// rename or add stages; priority and status are fixed sets.
+model MarketingProject {
+  id        String                   @id @default(cuid())
+  name      String
+  unit      String?
+  owner     String?
+  priority  MarketingProjectPriority @default(MEDIUM)
+  stage     String                   @default("Brief")
+  status    MarketingProjectStatus   @default(ON_TRACK)
+  /// Completion, 0–100.
+  progress  Int                      @default(0)
+  due       DateTime?                @db.Date
+  notes     String?
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+
+  @@index([status])
+  @@map("marketing_projects")
+}
+
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────
 
 enum UserRole {

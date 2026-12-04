@@ -1,0 +1,1001 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  KanbanSquare,
+  Plus,
+  Table as TableIcon,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+
+import {
+  bulkCreateMarketingProjectsAction,
+  createMarketingProjectAction,
+  deleteMarketingProjectAction,
+  extractMarketingProjectsAction,
+  listMarketingProjectsAction,
+  moveProjectAction,
+  updateMarketingProjectAction,
+} from "@/app/marketing-os/projects/actions";
+import {
+  UploadControls,
+  type UploadImage,
+} from "@/components/sales/upload-controls";
+import { todayYmd } from "@/lib/marketing-os/calendar";
+import {
+  GROUP_FIELDS,
+  MARKETING_PROJECT_PRIORITIES,
+  MARKETING_PROJECT_STATUSES,
+  PROJECT_STAGES,
+  STATUS_META,
+  byDue,
+  groupColumns,
+  priorityMeta,
+  statusMeta,
+  type GroupField,
+  type MarketingProjectPriority,
+  type MarketingProjectRow,
+  type MarketingProjectStatus,
+  type ProjectDraft,
+} from "@/lib/marketing-os/projects";
+import { cn } from "@/lib/utils";
+
+type ViewMode = "board" | "table";
+type Editor = ({ id: string | null } & Omit<ProjectDraft, "due">) & {
+  due: string;
+};
+
+const MON = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+function fmtDue(ymd: string | null): string {
+  if (!ymd) return "—";
+  const [, m, d] = ymd.split("-");
+  return `${Number(d)} ${MON[Number(m) - 1] ?? m}`;
+}
+
+function groupValue(p: MarketingProjectRow, field: GroupField): string {
+  if (field === "status") return p.status;
+  if (field === "priority") return p.priority;
+  if (field === "stage") return p.stage;
+  return (field === "owner" ? p.owner : p.unit) ?? "";
+}
+
+function emptyEditor(): Editor {
+  return {
+    id: null,
+    name: "",
+    unit: null,
+    owner: null,
+    priority: "MEDIUM",
+    stage: "Brief",
+    status: "ON_TRACK",
+    progress: 0,
+    due: "",
+    notes: null,
+  };
+}
+
+export function ProjectDatabase() {
+  const [projects, setProjects] = useState<MarketingProjectRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<ViewMode>("board");
+  const [groupBy, setGroupBy] = useState<GroupField>("status");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [impText, setImpText] = useState("");
+  const [impImage, setImpImage] = useState<UploadImage>(null);
+  const [impBusy, setImpBusy] = useState<null | "read" | "add">(null);
+  const [preview, setPreview] = useState<ProjectDraft[] | null>(null);
+  const [impMsg, setImpMsg] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
+
+  const loadGen = useRef(0);
+  const today = todayYmd();
+
+  const load = useCallback(async () => {
+    const gen = ++loadGen.current;
+    const r = await listMarketingProjectsAction();
+    if (gen !== loadGen.current) return;
+    setProjects(r.ok ? (r.projects ?? []) : []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function openEdit(p: MarketingProjectRow) {
+    setMsg(null);
+    setEditor({
+      id: p.id,
+      name: p.name,
+      unit: p.unit,
+      owner: p.owner,
+      priority: p.priority,
+      stage: p.stage,
+      status: p.status,
+      progress: p.progress,
+      due: p.due ?? "",
+      notes: p.notes,
+    });
+  }
+
+  function saveEditor() {
+    if (!editor) return;
+    setSaving(true);
+    setMsg(null);
+    void (async () => {
+      try {
+        const draft: ProjectDraft = {
+          name: editor.name,
+          unit: editor.unit?.trim() || null,
+          owner: editor.owner?.trim() || null,
+          priority: editor.priority,
+          stage: editor.stage,
+          status: editor.status,
+          progress: editor.progress,
+          due: editor.due || null,
+          notes: editor.notes?.trim() || null,
+        };
+        const r = editor.id
+          ? await updateMarketingProjectAction({ id: editor.id, ...draft })
+          : await createMarketingProjectAction(draft);
+        if (r.ok) {
+          setEditor(null);
+          await load();
+        } else {
+          setMsg({ ok: false, text: r.message ?? "Could not save." });
+        }
+      } finally {
+        setSaving(false);
+      }
+    })();
+  }
+
+  function removeProject(id: string) {
+    if (!confirm("Delete this project?")) return;
+    setSaving(true);
+    void (async () => {
+      try {
+        await deleteMarketingProjectAction(id);
+        setEditor(null);
+        await load();
+      } finally {
+        setSaving(false);
+      }
+    })();
+  }
+
+  function onDrop(colKey: string) {
+    const id = dragId;
+    setDragId(null);
+    setDragOver(null);
+    if (!id) return;
+    const p = projects.find((x) => x.id === id);
+    if (!p || groupValue(p, groupBy) === colKey) return;
+    // Optimistic: patch locally, then persist.
+    setProjects((prev) =>
+      prev.map((x) =>
+        x.id !== id
+          ? x
+          : groupBy === "owner"
+            ? { ...x, owner: colKey || null }
+            : groupBy === "unit"
+              ? { ...x, unit: colKey || null }
+              : { ...x, [groupBy]: colKey },
+      ),
+    );
+    void moveProjectAction({ id, field: groupBy, value: colKey }).then((r) => {
+      if (!r.ok) void load(); // revert to server truth on failure
+    });
+  }
+
+  function readImport() {
+    setImpMsg(null);
+    setImpBusy("read");
+    void (async () => {
+      try {
+        const r = await extractMarketingProjectsAction({
+          text: impText.trim() || null,
+          imageBase64: impImage?.base64 ?? null,
+          imageMediaType: impImage?.mediaType ?? null,
+          refYear: Number(today.slice(0, 4)),
+        });
+        if (r.ok && r.projects) {
+          setPreview(r.projects);
+          setImpMsg({
+            ok: true,
+            text: `Read ${r.projects.length} project(s) — review, then add.`,
+          });
+        } else {
+          setPreview(null);
+          setImpMsg({ ok: false, text: r.error ?? "Could not read that." });
+        }
+      } finally {
+        setImpBusy(null);
+      }
+    })();
+  }
+
+  function addImported() {
+    if (!preview || preview.length === 0) return;
+    setImpBusy("add");
+    void (async () => {
+      try {
+        const r = await bulkCreateMarketingProjectsAction(preview);
+        if (r.ok) {
+          setImportOpen(false);
+          setImpText("");
+          setImpImage(null);
+          setPreview(null);
+          setImpMsg(null);
+          setMsg({ ok: true, text: `Added ${r.count} project(s).` });
+          await load();
+        } else {
+          setImpMsg({ ok: false, text: r.message ?? "Could not add." });
+        }
+      } finally {
+        setImpBusy(null);
+      }
+    })();
+  }
+
+  const columns = groupColumns(projects, groupBy);
+
+  return (
+    <div className="space-y-4">
+      {/* Summary chips */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-card border border-glass-border bg-glass-strong px-3 py-1.5 text-sm shadow-soft backdrop-blur">
+          <span className="font-semibold text-foreground">
+            {projects.length}
+          </span>{" "}
+          <span className="text-muted-foreground">projects</span>
+        </span>
+        {STATUS_META.map((m) => {
+          const n = projects.filter((p) => p.status === m.value).length;
+          return (
+            <span
+              key={m.value}
+              className="inline-flex items-center gap-1.5 rounded-card border border-glass-border bg-glass-strong px-3 py-1.5 text-sm shadow-soft backdrop-blur"
+            >
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  m.chip,
+                )}
+              >
+                {m.label}
+              </span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {n}
+              </span>
+            </span>
+          );
+        })}
+        {msg && (
+          <span
+            className={cn(
+              "ml-auto text-xs font-medium",
+              msg.ok ? "text-variance-positive" : "text-variance-negative",
+            )}
+          >
+            {msg.text}
+          </span>
+        )}
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-1 rounded-md border border-glass-border p-0.5">
+          {(
+            [
+              ["board", KanbanSquare, "Board"],
+              ["table", TableIcon, "Table"],
+            ] as [ViewMode, typeof KanbanSquare, string][]
+          ).map(([v, Icon, label]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              className={cn(
+                "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+                view === v
+                  ? "bg-brand-teal text-white"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === "board" && (
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            Group by
+            <select
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as GroupField)}
+              className="rounded-md border border-glass-border bg-card px-2 py-1 text-xs text-foreground focus:border-brand-teal focus:outline-none"
+            >
+              {GROUP_FIELDS.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportOpen(true);
+              setPreview(null);
+              setImpMsg(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-brand-teal px-2.5 py-1.5 text-xs font-medium text-brand-teal hover:bg-brand-teal/10"
+          >
+            <Upload className="h-3.5 w-3.5" /> Import with AI
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMsg(null);
+              setEditor(emptyEditor());
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md bg-brand-gold px-2.5 py-1.5 text-xs font-medium text-brand-teal hover:bg-brand-gold/90"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add project
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="rounded-card border border-glass-border bg-glass-strong p-10 text-center text-sm text-muted-foreground shadow-soft backdrop-blur">
+          Loading…
+        </div>
+      ) : projects.length === 0 ? (
+        <div className="rounded-card border border-glass-border bg-glass-strong p-10 text-center text-sm text-muted-foreground shadow-soft backdrop-blur">
+          No projects yet. Add one, or import a list with AI.
+        </div>
+      ) : view === "board" ? (
+        <div className="overflow-x-auto pb-2">
+          <div
+            className="flex gap-3"
+            style={{ minWidth: Math.max(columns.length * 240, 760) }}
+          >
+            {columns.map((col) => (
+              <div
+                key={col.key || "_none"}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(col.key || "_none");
+                }}
+                onDragLeave={() =>
+                  setDragOver((k) => (k === (col.key || "_none") ? null : k))
+                }
+                onDrop={(e) => {
+                  e.preventDefault();
+                  onDrop(col.key);
+                }}
+                className={cn(
+                  "flex w-60 shrink-0 flex-col rounded-card border bg-glass-strong shadow-soft backdrop-blur",
+                  dragOver === (col.key || "_none")
+                    ? "border-brand-teal"
+                    : "border-glass-border",
+                )}
+              >
+                <div className="flex items-center justify-between border-b border-glass-border px-3 py-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      col.chip ?? "bg-secondary text-foreground",
+                    )}
+                  >
+                    {col.label}
+                  </span>
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    {col.items.length}
+                  </span>
+                </div>
+                <div className="space-y-2 p-2">
+                  {[...col.items].sort(byDue).map((p) => (
+                    <BoardCard
+                      key={p.id}
+                      p={p}
+                      today={today}
+                      onClick={() => openEdit(p)}
+                      onDragStart={() => setDragId(p.id)}
+                      onDragEnd={() => setDragId(null)}
+                    />
+                  ))}
+                  {col.items.length === 0 && (
+                    <p className="px-1 py-6 text-center text-[11px] text-muted-foreground">
+                      Drop here
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <ProjectTable
+          rows={[...projects].sort(byDue)}
+          today={today}
+          onEdit={openEdit}
+          onDelete={removeProject}
+        />
+      )}
+
+      {editor && (
+        <ProjectEditor
+          editor={editor}
+          setEditor={setEditor}
+          onSave={saveEditor}
+          onDelete={removeProject}
+          saving={saving}
+          msg={msg}
+        />
+      )}
+
+      {importOpen && (
+        <ImportPanel
+          text={impText}
+          onText={setImpText}
+          image={impImage}
+          onImage={setImpImage}
+          onRead={readImport}
+          onAdd={addImported}
+          onClose={() => setImportOpen(false)}
+          busy={impBusy}
+          preview={preview}
+          msg={impMsg}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Board card ───────────────────────────────────────────────────────────────
+
+function ProgressBar({ value, blocked }: { value: number; blocked: boolean }) {
+  return (
+    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary/50">
+      <div
+        className={cn(
+          "h-full rounded-full",
+          blocked ? "bg-variance-negative" : "bg-brand-teal",
+        )}
+        style={{ width: `${value}%` }}
+      />
+    </div>
+  );
+}
+
+function BoardCard({
+  p,
+  today,
+  onClick,
+  onDragStart,
+  onDragEnd,
+}: {
+  p: MarketingProjectRow;
+  today: string;
+  onClick: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}) {
+  const overdue = p.due != null && p.due < today && p.status !== "DONE";
+  return (
+    <div
+      draggable
+      onDragStart={(e) => {
+        onDragStart();
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEnd={onDragEnd}
+      onClick={onClick}
+      className="cursor-pointer rounded-md border border-glass-border bg-background/50 p-2.5 hover:border-brand-teal/50"
+    >
+      <p className="text-xs font-medium leading-snug text-foreground">
+        {p.name}
+      </p>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <span
+          className={cn(
+            "rounded px-1.5 py-0.5 text-[10px] font-medium",
+            priorityMeta(p.priority).chip,
+          )}
+        >
+          {priorityMeta(p.priority).label}
+        </span>
+        <span className="truncate text-[11px] text-muted-foreground">
+          {[p.unit, p.owner].filter(Boolean).join(" · ") || "—"}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <ProgressBar value={p.progress} blocked={p.status === "BLOCKED"} />
+        <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
+          {p.progress}%
+        </span>
+      </div>
+      <p
+        className={cn(
+          "mt-1 text-[10px] tabular-nums",
+          overdue
+            ? "font-medium text-variance-negative"
+            : "text-muted-foreground",
+        )}
+      >
+        Due {fmtDue(p.due)}
+      </p>
+    </div>
+  );
+}
+
+// ── Table ────────────────────────────────────────────────────────────────────
+
+function ProjectTable({
+  rows,
+  today,
+  onEdit,
+  onDelete,
+}: {
+  rows: MarketingProjectRow[];
+  today: string;
+  onEdit: (p: MarketingProjectRow) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-card border border-glass-border bg-glass-strong shadow-soft backdrop-blur">
+      <table className="w-full min-w-[840px] text-sm">
+        <thead>
+          <tr className="border-b border-glass-border text-left text-xs font-medium text-muted-foreground">
+            <th className="px-4 py-2.5">Project</th>
+            <th className="px-3 py-2.5">Unit</th>
+            <th className="px-3 py-2.5">Owner</th>
+            <th className="px-3 py-2.5">Priority</th>
+            <th className="px-3 py-2.5">Stage</th>
+            <th className="px-3 py-2.5">Status</th>
+            <th className="w-40 px-3 py-2.5">Progress</th>
+            <th className="px-3 py-2.5">Due</th>
+            <th className="px-3 py-2.5" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const overdue =
+              p.due != null && p.due < today && p.status !== "DONE";
+            return (
+              <tr
+                key={p.id}
+                className="border-glass-border/60 border-b last:border-0"
+              >
+                <td className="px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(p)}
+                    className="text-left font-medium text-foreground hover:underline"
+                  >
+                    {p.name}
+                  </button>
+                </td>
+                <td className="px-3 py-2.5 text-muted-foreground">
+                  {p.unit ?? "—"}
+                </td>
+                <td className="px-3 py-2.5 text-muted-foreground">
+                  {p.owner ?? "—"}
+                </td>
+                <td className="px-3 py-2.5">
+                  <span
+                    className={cn(
+                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      priorityMeta(p.priority).chip,
+                    )}
+                  >
+                    {priorityMeta(p.priority).label}
+                  </span>
+                </td>
+                <td className="px-3 py-2.5 text-muted-foreground">{p.stage}</td>
+                <td className="px-3 py-2.5">
+                  <span
+                    className={cn(
+                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      statusMeta(p.status).chip,
+                    )}
+                  >
+                    {statusMeta(p.status).label}
+                  </span>
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <ProgressBar
+                      value={p.progress}
+                      blocked={p.status === "BLOCKED"}
+                    />
+                    <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">
+                      {p.progress}%
+                    </span>
+                  </div>
+                </td>
+                <td
+                  className={cn(
+                    "whitespace-nowrap px-3 py-2.5 tabular-nums",
+                    overdue
+                      ? "font-medium text-variance-negative"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {fmtDue(p.due)}
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onDelete(p.id)}
+                    className="rounded p-1 text-variance-negative hover:bg-variance-negative/10"
+                    aria-label="Delete"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ── Editor modal ─────────────────────────────────────────────────────────────
+
+const inputClass =
+  "rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none";
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+function ProjectEditor({
+  editor,
+  setEditor,
+  onSave,
+  onDelete,
+  saving,
+  msg,
+}: {
+  editor: Editor;
+  setEditor: (e: Editor | null) => void;
+  onSave: () => void;
+  onDelete: (id: string) => void;
+  saving: boolean;
+  msg: { ok: boolean; text: string } | null;
+}) {
+  const set = (patch: Partial<Editor>) => setEditor({ ...editor, ...patch });
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={() => !saving && setEditor(null)}
+    >
+      <div
+        className="w-full max-w-lg rounded-card border border-border bg-card p-5 shadow-soft"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-foreground">
+            {editor.id ? "Edit project" : "New project"}
+          </h3>
+          <button
+            type="button"
+            onClick={() => setEditor(null)}
+            className="rounded p-1 text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-3">
+          <Field label="Project name">
+            <input
+              value={editor.name}
+              onChange={(e) => set({ name: e.target.value })}
+              placeholder="e.g. NYE Gala Campaign — BKDS"
+              autoFocus
+              className={inputClass}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Owner">
+              <input
+                value={editor.owner ?? ""}
+                onChange={(e) => set({ owner: e.target.value })}
+                placeholder="Agnes"
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Unit">
+              <input
+                value={editor.unit ?? ""}
+                onChange={(e) => set({ unit: e.target.value })}
+                placeholder="Hotels / Spa / Restaurants"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Priority">
+              <select
+                value={editor.priority}
+                onChange={(e) =>
+                  set({ priority: e.target.value as MarketingProjectPriority })
+                }
+                className={inputClass}
+              >
+                {MARKETING_PROJECT_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {priorityMeta(p).label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Status">
+              <select
+                value={editor.status}
+                onChange={(e) =>
+                  set({ status: e.target.value as MarketingProjectStatus })
+                }
+                className={inputClass}
+              >
+                {MARKETING_PROJECT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {statusMeta(s).label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Stage">
+              <input
+                value={editor.stage}
+                onChange={(e) => set({ stage: e.target.value })}
+                list="project-stages"
+                className={inputClass}
+              />
+              <datalist id="project-stages">
+                {PROJECT_STAGES.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Due date">
+              <input
+                type="date"
+                value={editor.due}
+                onChange={(e) => set({ due: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          <Field label={`Progress — ${editor.progress}%`}>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={editor.progress}
+              onChange={(e) => set({ progress: Number(e.target.value) })}
+              className="accent-brand-teal"
+            />
+          </Field>
+          <Field label="Notes (optional)">
+            <textarea
+              value={editor.notes ?? ""}
+              onChange={(e) => set({ notes: e.target.value })}
+              rows={2}
+              className={inputClass}
+            />
+          </Field>
+          {msg && !msg.ok && (
+            <p className="text-xs text-variance-negative">{msg.text}</p>
+          )}
+        </div>
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving || !editor.name.trim()}
+            className="rounded-md bg-brand-gold px-4 py-2 text-sm font-medium text-brand-teal hover:bg-brand-gold/90 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+          {editor.id && (
+            <button
+              type="button"
+              onClick={() => onDelete(editor.id!)}
+              disabled={saving}
+              className="inline-flex items-center gap-1 rounded-md border border-variance-negative/40 px-3 py-2 text-sm font-medium text-variance-negative hover:bg-variance-negative/10 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setEditor(null)}
+            disabled={saving}
+            className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── AI import panel ──────────────────────────────────────────────────────────
+
+function ImportPanel({
+  text,
+  onText,
+  image,
+  onImage,
+  onRead,
+  onAdd,
+  onClose,
+  busy,
+  preview,
+  msg,
+}: {
+  text: string;
+  onText: (v: string) => void;
+  image: UploadImage;
+  onImage: (v: UploadImage) => void;
+  onRead: () => void;
+  onAdd: () => void;
+  onClose: () => void;
+  busy: null | "read" | "add";
+  preview: ProjectDraft[] | null;
+  msg: { ok: boolean; text: string } | null;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={() => !busy && onClose()}
+    >
+      <div
+        className="w-full max-w-lg rounded-card border border-border bg-card p-5 shadow-soft"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-foreground">
+            Import projects with AI
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Paste a project list (one per line — name, owner, priority, stage,
+          status, due) or attach a screenshot, then read with AI. Review
+          everything before it&rsquo;s added.
+        </p>
+        <UploadControls
+          compact
+          placeholder={
+            "e.g.\nNYE Gala Campaign — Agnes — High — Design — on track — 20 Dec\nMudara Spa Reset — Dewi — High — Live — 80% — 10 Dec"
+          }
+          text={text}
+          onText={onText}
+          image={image}
+          onImage={onImage}
+          onCompile={onRead}
+          working={busy === "read"}
+          disabled={busy !== null}
+        />
+        {msg && (
+          <p
+            className={cn(
+              "mt-2 text-xs",
+              msg.ok ? "text-variance-positive" : "text-variance-negative",
+            )}
+          >
+            {msg.text}
+          </p>
+        )}
+        {preview && preview.length > 0 && (
+          <div className="mt-3 max-h-56 overflow-y-auto rounded-md border border-border">
+            <table className="w-full text-xs">
+              <tbody>
+                {preview.map((p, i) => (
+                  <tr
+                    key={i}
+                    className="border-b border-border/60 last:border-0"
+                  >
+                    <td className="px-2 py-1.5 text-foreground">{p.name}</td>
+                    <td className="px-2 py-1.5">
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+                          statusMeta(p.status).chip,
+                        )}
+                      >
+                        {statusMeta(p.status).label}
+                      </span>
+                    </td>
+                    <td className="px-2 py-1.5 text-muted-foreground">
+                      {p.owner ?? ""}
+                    </td>
+                    <td className="px-2 py-1.5 tabular-nums text-muted-foreground">
+                      {fmtDue(p.due)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={busy !== null || !preview || preview.length === 0}
+            className="rounded-md bg-brand-gold px-4 py-2 text-sm font-medium text-brand-teal hover:bg-brand-gold/90 disabled:opacity-50"
+          >
+            {busy === "add"
+              ? "Adding…"
+              : preview
+                ? `Add ${preview.length} project(s)`
+                : "Add projects"}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy !== null}
+            className="ml-auto text-sm text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

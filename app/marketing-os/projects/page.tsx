@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { ArrowLeft, FolderKanban } from "lucide-react";
+
+import { ProjectDatabase } from "@/components/marketing-os/project-database";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Project Database — a live project tracker (board + table), the way Asana /
+ * ClickUp / Notion work it. Drag cards between columns, group by status / stage
+ * / priority / owner / unit, edit inline, or import a list with AI. Backed by
+ * the marketing_projects table; its own route (not the sample [view]).
+ */
+export default function ProjectDatabasePage() {
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <Link
+          href="/marketing-os"
+          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Marketing OS
+        </Link>
+        <h2 className="mt-2 flex items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
+          <span className="flex h-9 w-9 items-center justify-center rounded-md bg-brand-teal/10 text-brand-teal">
+            <FolderKanban className="h-5 w-5" />
+          </span>
+          Project Database
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The master list. Drag cards across a Kanban board, group by status,
+          stage, priority, owner or unit, switch to a table, add or edit
+          projects, or import a list with AI.
+        </p>
+      </div>
+
+      <ProjectDatabase />
+    </div>
+  );
+}
