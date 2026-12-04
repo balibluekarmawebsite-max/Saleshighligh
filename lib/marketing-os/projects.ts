@@ -35,6 +35,28 @@ export const PROJECT_STAGES = [
   "Closed",
 ] as const;
 
+/** Suggested units (properties + outlets). Teams may use other unit strings too. */
+export const PROJECT_UNITS = [
+  "Blue Karma Ubud",
+  "Blue Karma Seminyak",
+  "Blue Karma Village",
+  "Botanist",
+  "Hiiragi",
+  "BKeto",
+  "Flying Bamboo Spa",
+  "Heiwa Spa",
+  "Mudara Spa",
+  "BK Wellness Ubud",
+  "BK Wellness Umalas",
+] as const;
+
+/** Progress bar colour: <50% yellow, 50–79% orange, 80%+ green. */
+export function progressColor(pct: number): string {
+  if (pct >= 80) return "bg-green-500";
+  if (pct >= 50) return "bg-orange-400";
+  return "bg-yellow-400";
+}
+
 export interface ChipMeta<T extends string> {
   value: T;
   label: string;

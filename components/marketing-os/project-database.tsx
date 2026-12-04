@@ -29,10 +29,12 @@ import {
   MARKETING_PROJECT_PRIORITIES,
   MARKETING_PROJECT_STATUSES,
   PROJECT_STAGES,
+  PROJECT_UNITS,
   STATUS_META,
   byDue,
   groupColumns,
   priorityMeta,
+  progressColor,
   statusMeta,
   type GroupField,
   type MarketingProjectPriority,
@@ -482,13 +484,13 @@ export function ProjectDatabase() {
 
 // ── Board card ───────────────────────────────────────────────────────────────
 
-function ProgressBar({ value, blocked }: { value: number; blocked: boolean }) {
+function ProgressBar({ value }: { value: number }) {
   return (
     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary/50">
       <div
         className={cn(
-          "h-full rounded-full",
-          blocked ? "bg-variance-negative" : "bg-brand-teal",
+          "h-full rounded-full transition-all",
+          progressColor(value),
         )}
         style={{ width: `${value}%` }}
       />
@@ -538,7 +540,7 @@ function BoardCard({
         </span>
       </div>
       <div className="mt-2 flex items-center gap-2">
-        <ProgressBar value={p.progress} blocked={p.status === "BLOCKED"} />
+        <ProgressBar value={p.progress} />
         <span className="w-8 text-right text-[10px] tabular-nums text-muted-foreground">
           {p.progress}%
         </span>
@@ -633,10 +635,7 @@ function ProjectTable({
                 </td>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-2">
-                    <ProgressBar
-                      value={p.progress}
-                      blocked={p.status === "BLOCKED"}
-                    />
+                    <ProgressBar value={p.progress} />
                     <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">
                       {p.progress}%
                     </span>
@@ -748,12 +747,22 @@ function ProjectEditor({
               />
             </Field>
             <Field label="Unit">
-              <input
+              <select
                 value={editor.unit ?? ""}
                 onChange={(e) => set({ unit: e.target.value })}
-                placeholder="Hotels / Spa / Restaurants"
                 className={inputClass}
-              />
+              >
+                <option value="">— Select unit —</option>
+                {editor.unit &&
+                  !(PROJECT_UNITS as readonly string[]).includes(
+                    editor.unit,
+                  ) && <option value={editor.unit}>{editor.unit}</option>}
+                {PROJECT_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -790,17 +799,21 @@ function ProjectEditor({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Stage">
-              <input
+              <select
                 value={editor.stage}
                 onChange={(e) => set({ stage: e.target.value })}
-                list="project-stages"
                 className={inputClass}
-              />
-              <datalist id="project-stages">
+              >
+                {editor.stage &&
+                  !(PROJECT_STAGES as readonly string[]).includes(
+                    editor.stage,
+                  ) && <option value={editor.stage}>{editor.stage}</option>}
                 {PROJECT_STAGES.map((s) => (
-                  <option key={s} value={s} />
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </Field>
             <Field label="Due date">
               <input

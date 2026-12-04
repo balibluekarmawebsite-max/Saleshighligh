@@ -6,11 +6,23 @@ import {
   coerceProjectList,
   groupColumns,
   normalizeProjectDraft,
+  progressColor,
   resolvePriority,
   resolveStage,
   resolveStatus,
   type MarketingProjectRow,
 } from "@/lib/marketing-os/projects";
+
+describe("progressColor", () => {
+  it("is yellow below 50, orange 50–79, green 80+", () => {
+    expect(progressColor(0)).toContain("yellow");
+    expect(progressColor(49)).toContain("yellow");
+    expect(progressColor(50)).toContain("orange");
+    expect(progressColor(79)).toContain("orange");
+    expect(progressColor(80)).toContain("green");
+    expect(progressColor(100)).toContain("green");
+  });
+});
 
 describe("field resolvers", () => {
   it("resolves priority with aliases, default MEDIUM", () => {
