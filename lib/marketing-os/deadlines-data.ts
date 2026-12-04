@@ -1,0 +1,72 @@
+/**
+ * Deadlines & Follow-ups — DB read layer. Server-only (Prisma).
+ *
+ * Flattens every project and every task into a single `RawDeadline[]` the pure
+ * `buildDeadlineView` can bucket. A project contributes one project-level line
+ * (its own due date / status); each task contributes a task-level line (its own
+ * due date + assignee). `due` is a @db.Date, emitted as "YYYY-MM-DD".
+ */
+
+import { prisma } from "@/lib/prisma";
+import type { RawDeadline } from "@/lib/marketing-os/deadlines";
+
+function ymd(d: Date | null): string | null {
+  return d ? d.toISOString().slice(0, 10) : null;
+}
+
+/** Every project + task flattened into raw deadline rows (open and closed). */
+export async function listRawDeadlines(): Promise<RawDeadline[]> {
+  const projects = await prisma.marketingProject.findMany({
+    orderBy: [{ due: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    include: {
+      tasks: {
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          title: true,
+          done: true,
+          assignee: true,
+          due: true,
+        },
+      },
+    },
+  });
+
+  const rows: RawDeadline[] = [];
+  for (const p of projects) {
+    rows.push({
+      key: p.id,
+      kind: "project",
+      taskId: null,
+      title: p.name,
+      projectId: p.id,
+      projectName: p.name,
+      unit: p.unit,
+      owner: p.owner,
+      priority: p.priority,
+      status: p.status,
+      due: ymd(p.due),
+      done: p.status === "DONE",
+      since: ymd(p.updatedAt),
+    });
+    for (const t of p.tasks) {
+      rows.push({
+        key: `task:${t.id}`,
+        kind: "task",
+        taskId: t.id,
+        title: t.title,
+        projectId: p.id,
+        projectName: p.name,
+        unit: p.unit,
+        // The person on the hook for a task is its assignee, else the project owner.
+        owner: t.assignee ?? p.owner,
+        priority: p.priority,
+        status: p.status,
+        due: ymd(t.due),
+        done: t.done,
+        since: null,
+      });
+    }
+  }
+  return rows;
+}
