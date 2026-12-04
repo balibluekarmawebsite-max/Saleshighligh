@@ -1077,6 +1077,29 @@ model TeamMember {
   @@map("team_members")
 }
 
+/// Planned marketing budget for the Budget Dashboard, one line per month ×
+/// business unit × channel. `planned` is the budget; `actual` is a manually
+/// entered spend used only for channels we can't pull automatically (the ad
+/// channels Meta / Google / OpenAI get their actuals from AdsPerformance). Unit
+/// and channel are app-level keys (see lib/marketing-os/budget.ts).
+model MarketingBudgetPlan {
+  id        String   @id @default(cuid())
+  /// First day of the budget month (e.g. 2026-12-01).
+  period    DateTime @db.Date
+  unit      String
+  channel   String
+  planned   Decimal  @db.Decimal(18, 2)
+  /// Manual actual for non-ad channels; null = none / pull from Ads.
+  actual    Decimal? @db.Decimal(18, 2)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([period, unit, channel])
+  @@index([period])
+  @@map("marketing_budget_plans")
+}
+
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────
 
 enum UserRole {
