@@ -1124,6 +1124,39 @@ model ContentItem {
   @@map("content_items")
 }
 
+enum ApprovalStatus {
+  PENDING
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+/// An item in the Approval Center queue: a creative / budget / copy / vendor
+/// sign-off. Anyone with Marketing OS access can submit; only an ADMIN records
+/// the decision (approve / request changes / reject) with an audit trail.
+model ApprovalRequest {
+  id           String         @id @default(cuid())
+  title        String
+  /// Creative / Budget / Copy / Vendor / Other (app-level key).
+  type         String         @default("Creative")
+  submittedBy  String
+  unit         String?
+  note         String?
+  amount       Decimal?       @db.Decimal(18, 2)
+  link         String?
+  dueDate      DateTime?      @db.Date
+  status       ApprovalStatus @default(PENDING)
+  /// Audit: who decided, when, and why.
+  decidedBy    String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([status])
+  @@map("approval_requests")
+}
+
 // ─── Auth, roles & audit (Phase 16) ──────────────────────────────────────────
 
 enum UserRole {

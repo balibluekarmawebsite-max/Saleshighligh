@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
 import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
-import { ApprovalsView } from "@/components/marketing-os/approvals-view";
 import { AssetsView } from "@/components/marketing-os/assets-view";
 import { UnitsView } from "@/components/marketing-os/units-view";
 import { MOS_MODULES } from "@/lib/marketing-os/data";
@@ -12,7 +11,6 @@ export const dynamic = "force-dynamic";
 
 /** Views that are fully built; others show the "next phase" placeholder. */
 const BUILT: Record<string, () => React.ReactElement> = {
-  approvals: ApprovalsView,
   units: UnitsView,
   assets: AssetsView,
 };
