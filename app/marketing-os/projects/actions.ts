@@ -297,3 +297,19 @@ export async function deleteProjectTaskAction(id: string): Promise<SaveResult> {
   revalidatePath("/marketing-os/projects");
   return { ok: true };
 }
+
+// ── Email notification ───────────────────────────────────────────────────────
+
+/** Email the project's owner (person in charge) its current status. */
+export async function notifyProjectOwnerAction(
+  projectId: string,
+): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!projectId) return { ok: false, message: "Missing project id." };
+  const { sendProjectNotification } =
+    await import("@/lib/marketing-os/project-notify");
+  const r = await sendProjectNotification(projectId);
+  if (r.ok) await logAudit("mos_project_notify", projectId, {}).catch(() => {});
+  return { ok: r.ok, message: r.message };
+}

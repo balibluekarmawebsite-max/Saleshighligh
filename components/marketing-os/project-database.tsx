@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckSquare,
   KanbanSquare,
+  Mail,
   Plus,
   Square,
   Table as TableIcon,
@@ -22,6 +23,7 @@ import {
   listMarketingProjectsAction,
   listProjectTasksAction,
   moveProjectAction,
+  notifyProjectOwnerAction,
   toggleProjectTaskAction,
   updateMarketingProjectAction,
 } from "@/app/marketing-os/projects/actions";
@@ -798,6 +800,28 @@ function ProjectEditor({
   }
   const autoPct = computeAutoProgress(tasks);
 
+  const [notifying, setNotifying] = useState(false);
+  const [notifyMsg, setNotifyMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  function notifyOwner() {
+    if (!projectId) return;
+    setNotifying(true);
+    setNotifyMsg(null);
+    void (async () => {
+      try {
+        const r = await notifyProjectOwnerAction(projectId);
+        setNotifyMsg({
+          ok: r.ok,
+          text: r.message ?? (r.ok ? "Sent." : "Could not send."),
+        });
+      } finally {
+        setNotifying(false);
+      }
+    })();
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -1075,8 +1099,20 @@ function ProjectEditor({
           {msg && !msg.ok && (
             <p className="text-xs text-variance-negative">{msg.text}</p>
           )}
+          {notifyMsg && (
+            <p
+              className={cn(
+                "text-xs",
+                notifyMsg.ok
+                  ? "text-variance-positive"
+                  : "text-variance-negative",
+              )}
+            >
+              {notifyMsg.text}
+            </p>
+          )}
         </div>
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onSave}
@@ -1085,6 +1121,18 @@ function ProjectEditor({
           >
             {saving ? "Saving…" : "Save"}
           </button>
+          {editor.id && editor.owner?.trim() && (
+            <button
+              type="button"
+              onClick={notifyOwner}
+              disabled={notifying}
+              title={`Email ${editor.owner} the current status`}
+              className="inline-flex items-center gap-1 rounded-md border border-brand-teal px-3 py-2 text-sm font-medium text-brand-teal hover:bg-brand-teal/10 disabled:opacity-50"
+            >
+              <Mail className="h-3.5 w-3.5" />{" "}
+              {notifying ? "Sending…" : "Notify owner"}
+            </button>
+          )}
           {editor.id && (
             <button
               type="button"
