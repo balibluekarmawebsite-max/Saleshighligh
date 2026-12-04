@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Settings } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Building2, ChevronDown, Settings } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import {
@@ -42,6 +43,27 @@ export function Sidebar({
   canMos?: boolean;
 }) {
   const pathname = usePathname();
+
+  // Admin section is collapsible; the choice is remembered per browser.
+  const [adminOpen, setAdminOpen] = useState(true);
+  useEffect(() => {
+    try {
+      setAdminOpen(localStorage.getItem("bk.sidebar.adminOpen") !== "0");
+    } catch {
+      // localStorage unavailable (private mode / blocked) — keep default.
+    }
+  }, []);
+  const toggleAdmin = () =>
+    setAdminOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("bk.sidebar.adminOpen", next ? "1" : "0");
+      } catch {
+        // ignore write failures
+      }
+      return next;
+    });
+
   const project = projectForPath(pathname);
   const isGroup = property === "GROUP";
   const isQr = project === "qr";
@@ -204,32 +226,51 @@ export function Sidebar({
         )}
       </nav>
 
-      {/* Shared admin + sign out */}
+      {/* Shared admin (collapsible) + sign out */}
       <div className="space-y-1 border-t border-border px-3 py-4">
-        <p className="flex items-center gap-2 px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          <Settings className="h-3.5 w-3.5" /> Admin
-        </p>
-        {ADMIN_NAV.map((item) => {
-          const active = pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.ready ? item.href : "#"}
-              aria-disabled={!item.ready}
-              className={cn(
-                "flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                active
-                  ? "bg-accent text-accent-foreground"
-                  : item.ready
-                    ? "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground"
-                    : "cursor-not-allowed text-muted-foreground/50",
-              )}
-            >
-              <span>{item.label}</span>
-              {!item.ready && <span className="text-[10px]">soon</span>}
-            </Link>
-          );
-        })}
+        <button
+          type="button"
+          onClick={toggleAdmin}
+          aria-expanded={adminOpen}
+          aria-controls="sidebar-admin-nav"
+          className="flex w-full items-center justify-between gap-2 rounded-md px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <span className="flex items-center gap-2">
+            <Settings className="h-3.5 w-3.5" /> Admin
+          </span>
+          <ChevronDown
+            className={cn(
+              "h-3.5 w-3.5 transition-transform",
+              adminOpen ? "" : "-rotate-90",
+            )}
+            aria-hidden
+          />
+        </button>
+        {adminOpen && (
+          <div id="sidebar-admin-nav" className="space-y-1">
+            {ADMIN_NAV.map((item) => {
+              const active = pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.ready ? item.href : "#"}
+                  aria-disabled={!item.ready}
+                  className={cn(
+                    "flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-accent text-accent-foreground"
+                      : item.ready
+                        ? "text-muted-foreground hover:bg-accent/60 hover:text-accent-foreground"
+                        : "cursor-not-allowed text-muted-foreground/50",
+                  )}
+                >
+                  <span>{item.label}</span>
+                  {!item.ready && <span className="text-[10px]">soon</span>}
+                </Link>
+              );
+            })}
+          </div>
+        )}
         {userEmail && (
           <div className="mt-2 border-t border-border pt-2">
             <SignOutButton email={userEmail} />
