@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 
+import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
 import { ApprovalsView } from "@/components/marketing-os/approvals-view";
 import { AssetsView } from "@/components/marketing-os/assets-view";
 import { BudgetView } from "@/components/marketing-os/budget-view";
@@ -30,13 +31,15 @@ const BUILT: Record<string, () => React.ReactElement> = {
  * that states their purpose and the live source they will read from. An unknown
  * view 404s.
  */
-export default function MarketingOsView({
+export default async function MarketingOsView({
   params,
 }: {
   params: { view: string };
 }) {
   const mod = MOS_MODULES.find((m) => m.view === params.view);
   if (!mod) notFound();
+  if (!canAccessMosSection(await getCurrentUser(), params.view))
+    redirect("/marketing-os");
 
   const Icon = mod.icon;
   const Built = BUILT[mod.view];

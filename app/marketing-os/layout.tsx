@@ -7,6 +7,7 @@ import {
   canAccessMarketingOs,
   canAccessQr,
   getCurrentUser,
+  mosNavRestriction,
 } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export default async function MarketingOsLayout({
       userEmail={process.env.AUTH_SECRET ? (me?.email ?? null) : null}
       canMos
       canQr={canAccessQr(me)}
+      mosSections={mosNavRestriction(me)}
       header={<MosContextBar />}
     >
       {children}

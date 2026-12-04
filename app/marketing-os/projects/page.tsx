@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft, FolderKanban } from "lucide-react";
 
 import { ProjectDatabase } from "@/components/marketing-os/project-database";
+import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,9 @@ export const dynamic = "force-dynamic";
  * / priority / owner / unit, edit inline, or import a list with AI. Backed by
  * the marketing_projects table; its own route (not the sample [view]).
  */
-export default function ProjectDatabasePage() {
+export default async function ProjectDatabasePage() {
+  if (!canAccessMosSection(await getCurrentUser(), "projects"))
+    redirect("/marketing-os");
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>

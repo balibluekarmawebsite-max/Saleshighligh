@@ -145,6 +145,37 @@ export const MOS_NAV: DashNavItem[] = [
   { label: "Asset Library", href: "/marketing-os/assets", icon: ListChecks },
 ];
 
+/** The gate-able Marketing OS sub-sections (Home is always available). */
+export const MOS_SECTIONS: { key: string; label: string }[] = [
+  { key: "calendar", label: "Calendar" },
+  { key: "projects", label: "Projects" },
+  { key: "deadlines", label: "Deadlines" },
+  { key: "workload", label: "Team Workload" },
+  { key: "budget", label: "Budget" },
+  { key: "content", label: "Content Pipeline" },
+  { key: "approvals", label: "Approvals" },
+  { key: "units", label: "Business Units" },
+  { key: "assets", label: "Asset Library" },
+];
+export const MOS_SECTION_KEYS = MOS_SECTIONS.map((s) => s.key);
+
+/** The section key for a Marketing OS href ("/marketing-os" → "home"). */
+export function mosSectionKey(href: string): string {
+  const seg = href.replace(/^\/marketing-os\/?/, "").split("/")[0] ?? "";
+  return seg || "home";
+}
+
+/** Whether a user may open a Marketing OS section. Home is always allowed;
+ *  ADMIN and an empty section list both mean "all". */
+export function isMosSectionAllowed(
+  key: string,
+  opts: { role: string; sections: string[] },
+): boolean {
+  if (key === "home") return true;
+  if (opts.role === "ADMIN") return true;
+  return opts.sections.length === 0 || opts.sections.includes(key);
+}
+
 export interface AdminNavItem {
   label: string;
   href: string;

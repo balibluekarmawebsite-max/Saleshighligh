@@ -16,6 +16,7 @@ import {
   WEEKLY_NAV,
   dailyHref,
   dashHref,
+  mosSectionKey,
   projectForPath,
   weeklyHref,
   type DashNavItem,
@@ -35,12 +36,14 @@ export function Sidebar({
   userEmail = null,
   canQr = false,
   canMos = false,
+  mosSections = null,
 }: {
   property: string;
   period: string;
   userEmail?: string | null;
   canQr?: boolean;
   canMos?: boolean;
+  mosSections?: string[] | null;
 }) {
   const pathname = usePathname();
 
@@ -88,6 +91,14 @@ export function Sidebar({
         : project === "daily"
           ? DAILY_NAV
           : DASHBOARD_NAV;
+  // In Marketing OS, hide sub-sections the user may not open (Home always shown).
+  const visibleNav =
+    isMos && mosSections
+      ? navItems.filter((item) => {
+          const key = mosSectionKey(item.href);
+          return key === "home" || mosSections.includes(key);
+        })
+      : navItems;
   const hrefFor = (relPath: string) =>
     flatHome
       ? relPath // QR_NAV / MOS_NAV hrefs are absolute
@@ -157,7 +168,7 @@ export function Sidebar({
             <span>Group Overview</span>
           </Link>
         ) : (
-          navItems.map((item) => {
+          visibleNav.map((item) => {
             const Icon = item.icon;
             const active = flatHome
               ? item.href === flatHome

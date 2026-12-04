@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 
+import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
 import { MOS_DATA, type MosKpi } from "@/lib/marketing-os/data";
 import { cn } from "@/lib/utils";
 
@@ -104,8 +105,11 @@ function Stat({
   );
 }
 
-export default function MarketingOsHome() {
+export default async function MarketingOsHome() {
   const { kpis, health, modules, asOf, status } = MOS_DATA;
+  const me = await getCurrentUser();
+  // Only show module cards this user may open.
+  const visibleModules = modules.filter((m) => canAccessMosSection(me, m.view));
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -166,7 +170,7 @@ export default function MarketingOsHome() {
       <section>
         <p className="mb-3 text-sm font-semibold text-foreground">Modules</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {modules.map((m) => {
+          {visibleModules.map((m) => {
             const Icon = m.icon;
             return (
               <Link

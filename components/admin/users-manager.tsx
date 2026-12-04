@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type Role = "ADMIN" | "EDITOR" | "VIEWER";
+type Section = { key: string; label: string };
 
 interface Row {
   id: string;
@@ -16,16 +17,64 @@ interface Row {
   assignedProperties: string[];
   canManageQr: boolean;
   canAccessMarketingOs: boolean;
+  marketingOsSections: string[];
 }
 
 const ROLES: Role[] = ["ADMIN", "EDITOR", "VIEWER"];
 
+function toggle(set: Set<string>, key: string): Set<string> {
+  const n = new Set(set);
+  if (n.has(key)) n.delete(key);
+  else n.add(key);
+  return n;
+}
+
+/** A compact row of Marketing OS section checkboxes ("none ticked = all"). */
+function SectionPicker({
+  sections,
+  selected,
+  onToggle,
+  size = "sm",
+}: {
+  sections: Section[];
+  selected: Set<string>;
+  onToggle: (key: string) => void;
+  size?: "sm" | "xs";
+}) {
+  return (
+    <div className="mt-1.5">
+      <div
+        className={cn(
+          "flex flex-wrap gap-x-3 gap-y-1",
+          size === "xs" ? "text-xs" : "text-sm",
+        )}
+      >
+        {sections.map((s) => (
+          <label key={s.key} className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={selected.has(s.key)}
+              onChange={() => onToggle(s.key)}
+            />
+            {s.label}
+          </label>
+        ))}
+      </div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        None ticked = all sections.
+      </p>
+    </div>
+  );
+}
+
 export function UsersManager({
   users,
   properties,
+  sections,
 }: {
   users: Row[];
   properties: string[];
+  sections: Section[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -39,6 +88,7 @@ export function UsersManager({
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
   const [canQr, setCanQr] = useState(false);
   const [canMos, setCanMos] = useState(false);
+  const [mosSecs, setMosSecs] = useState<Set<string>>(new Set());
 
   async function api(method: string, body: unknown) {
     setBusy(true);
@@ -70,6 +120,7 @@ export function UsersManager({
       assignedProperties: [...assigned],
       canManageQr: canQr,
       canAccessMarketingOs: canMos,
+      marketingOsSections: canMos ? [...mosSecs] : [],
     });
     if (ok) {
       setEmail("");
@@ -79,6 +130,7 @@ export function UsersManager({
       setAssigned(new Set());
       setCanQr(false);
       setCanMos(false);
+      setMosSecs(new Set());
     }
   }
 
@@ -86,7 +138,7 @@ export function UsersManager({
     <div className="space-y-6">
       {/* existing users */}
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
+        <table className="w-full min-w-[720px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-border bg-secondary/40 text-xs font-medium text-muted-foreground">
               <th className="px-3 py-2 text-left">User</th>
@@ -95,7 +147,9 @@ export function UsersManager({
                 Assigned properties (EDITOR)
               </th>
               <th className="px-3 py-2 text-left">QR access</th>
-              <th className="px-3 py-2 text-left">Marketing OS</th>
+              <th className="px-3 py-2 text-left">
+                Marketing OS &amp; sections
+              </th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
@@ -105,6 +159,7 @@ export function UsersManager({
                 key={u.id}
                 user={u}
                 properties={properties}
+                sections={sections}
                 onSave={(patch) => api("PATCH", { id: u.id, ...patch })}
                 onResetPassword={(password) =>
                   api("PATCH", { id: u.id, password })
@@ -159,14 +214,7 @@ export function UsersManager({
                 <input
                   type="checkbox"
                   checked={assigned.has(code)}
-                  onChange={() =>
-                    setAssigned((prev) => {
-                      const n = new Set(prev);
-                      if (n.has(code)) n.delete(code);
-                      else n.add(code);
-                      return n;
-                    })
-                  }
+                  onChange={() => setAssigned((prev) => toggle(prev, code))}
                 />
                 {code}
               </label>
@@ -191,6 +239,18 @@ export function UsersManager({
             Grant Marketing OS access
           </label>
         </div>
+        {canMos && role !== "ADMIN" && (
+          <div className="mt-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Marketing OS sections this user can open:
+            </p>
+            <SectionPicker
+              sections={sections}
+              selected={mosSecs}
+              onToggle={(k) => setMosSecs((prev) => toggle(prev, k))}
+            />
+          </div>
+        )}
         {error && (
           <p className="mt-3 text-sm text-variance-negative">{error}</p>
         )}
@@ -205,17 +265,20 @@ export function UsersManager({
 function UserRow({
   user,
   properties,
+  sections,
   onSave,
   onResetPassword,
   busy,
 }: {
   user: Row;
   properties: string[];
+  sections: Section[];
   onSave: (patch: {
     role: Role;
     assignedProperties: string[];
     canManageQr: boolean;
     canAccessMarketingOs: boolean;
+    marketingOsSections: string[];
   }) => void;
   onResetPassword: (password: string) => Promise<boolean>;
   busy: boolean;
@@ -226,11 +289,18 @@ function UserRow({
   );
   const [qr, setQr] = useState<boolean>(user.canManageQr);
   const [mos, setMos] = useState<boolean>(user.canAccessMarketingOs);
+  const [secs, setSecs] = useState<Set<string>>(
+    new Set(user.marketingOsSections),
+  );
+
+  const sameSet = (a: Set<string>, b: string[]) =>
+    [...a].sort().join() === [...b].sort().join();
   const dirty =
     role !== user.role ||
     qr !== user.canManageQr ||
     mos !== user.canAccessMarketingOs ||
-    [...assigned].sort().join() !== [...user.assignedProperties].sort().join();
+    !sameSet(assigned, user.assignedProperties) ||
+    !sameSet(secs, user.marketingOsSections);
 
   const [pw, setPw] = useState("");
   const [pwDone, setPwDone] = useState(false);
@@ -242,6 +312,8 @@ function UserRow({
       setPwDone(true);
     }
   }
+
+  const mosOn = role === "ADMIN" || mos;
 
   return (
     <tr className="border-b border-border/60 align-top">
@@ -270,14 +342,7 @@ function UserRow({
                 <input
                   type="checkbox"
                   checked={assigned.has(code)}
-                  onChange={() =>
-                    setAssigned((prev) => {
-                      const n = new Set(prev);
-                      if (n.has(code)) n.delete(code);
-                      else n.add(code);
-                      return n;
-                    })
-                  }
+                  onChange={() => setAssigned((prev) => toggle(prev, code))}
                 />
                 {code}
               </label>
@@ -304,7 +369,7 @@ function UserRow({
           )}
         </label>
       </td>
-      <td className="px-3 py-2">
+      <td className="min-w-[260px] px-3 py-2">
         <label className="flex items-center gap-1.5 text-xs">
           <input
             type="checkbox"
@@ -313,11 +378,19 @@ function UserRow({
             onChange={() => setMos((v) => !v)}
           />
           {role === "ADMIN" ? (
-            <span className="text-muted-foreground">always</span>
+            <span className="text-muted-foreground">always (all sections)</span>
           ) : (
-            "Allow"
+            "Allow Marketing OS"
           )}
         </label>
+        {mosOn && role !== "ADMIN" && (
+          <SectionPicker
+            size="xs"
+            sections={sections}
+            selected={secs}
+            onToggle={(k) => setSecs((prev) => toggle(prev, k))}
+          />
+        )}
       </td>
       <td className="px-3 py-2">
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
@@ -332,6 +405,7 @@ function UserRow({
                 assignedProperties: [...assigned],
                 canManageQr: qr,
                 canAccessMarketingOs: mos,
+                marketingOsSections: mos ? [...secs] : [],
               })
             }
           >

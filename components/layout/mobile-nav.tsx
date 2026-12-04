@@ -11,6 +11,7 @@ import {
   WEEKLY_NAV,
   dailyHref,
   dashHref,
+  mosSectionKey,
   projectForPath,
   weeklyHref,
   type DashNavItem,
@@ -27,9 +28,11 @@ function currentRel(pathname: string, base: string): string | null {
 export function MobileNav({
   property,
   period,
+  mosSections = null,
 }: {
   property: string;
   period: string;
+  mosSections?: string[] | null;
 }) {
   const pathname = usePathname();
   const project = projectForPath(pathname);
@@ -52,6 +55,13 @@ export function MobileNav({
         : project === "daily"
           ? DAILY_NAV
           : DASHBOARD_NAV;
+  const visibleNav =
+    isMos && mosSections
+      ? navItems.filter((item) => {
+          const key = mosSectionKey(item.href);
+          return key === "home" || mosSections.includes(key);
+        })
+      : navItems;
   const hrefFor = (relPath: string) =>
     flatHome
       ? relPath
@@ -63,7 +73,7 @@ export function MobileNav({
 
   return (
     <nav className="glass-bar flex gap-2 overflow-x-auto border-b border-glass-border px-4 py-2 lg:hidden">
-      {navItems.map((item) => {
+      {visibleNav.map((item) => {
         const active = flatHome
           ? item.href === flatHome
             ? pathname === flatHome ||

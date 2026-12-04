@@ -10,6 +10,7 @@ export function AppShell({
   userEmail = null,
   canQr = false,
   canMos = false,
+  mosSections = null,
 }: {
   property: string;
   period: string;
@@ -18,14 +19,29 @@ export function AppShell({
   userEmail?: string | null;
   canQr?: boolean;
   canMos?: boolean;
+  /** Marketing OS sections this user may open; null = all. */
+  mosSections?: string[] | null;
 }) {
   return (
     <div className="flex h-screen overflow-hidden bg-transparent">
-      <Sidebar property={property} period={period} userEmail={userEmail} canQr={canQr} canMos={canMos} />
+      <Sidebar
+        property={property}
+        period={period}
+        userEmail={userEmail}
+        canQr={canQr}
+        canMos={canMos}
+        mosSections={mosSections}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
-        <MobileNav property={property} period={period} />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
+        <MobileNav
+          property={property}
+          period={period}
+          mosSections={mosSections}
+        />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );

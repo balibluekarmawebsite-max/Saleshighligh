@@ -1082,6 +1082,10 @@ model User {
   canManageQr        Boolean   @default(false)
   /// Grants access to the Marketing OS module. ADMIN always has access regardless.
   canAccessMarketingOs Boolean @default(false)
+  /// Which Marketing OS sub-sections this user may open (keys: calendar,
+  /// projects, deadlines, workload, budget, content, approvals, units, assets).
+  /// Empty = all sections. ADMIN always sees all. Only meaningful with access.
+  marketingOsSections String[] @default([])
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -37,6 +37,7 @@ export const authConfig = {
         token.assignedProperties = user.assignedProperties ?? [];
         token.canManageQr = user.canManageQr ?? false;
         token.canAccessMarketingOs = user.canAccessMarketingOs ?? false;
+        token.marketingOsSections = user.marketingOsSections ?? [];
       }
       return token;
     },
@@ -44,9 +45,14 @@ export const authConfig = {
       if (session.user) {
         session.user.id = (token.id as string | undefined) ?? session.user.id;
         session.user.role = (token.role as UserRole | undefined) ?? "VIEWER";
-        session.user.assignedProperties = (token.assignedProperties as string[] | undefined) ?? [];
-        session.user.canManageQr = (token.canManageQr as boolean | undefined) ?? false;
-        session.user.canAccessMarketingOs = (token.canAccessMarketingOs as boolean | undefined) ?? false;
+        session.user.assignedProperties =
+          (token.assignedProperties as string[] | undefined) ?? [];
+        session.user.canManageQr =
+          (token.canManageQr as boolean | undefined) ?? false;
+        session.user.canAccessMarketingOs =
+          (token.canAccessMarketingOs as boolean | undefined) ?? false;
+        session.user.marketingOsSections =
+          (token.marketingOsSections as string[] | undefined) ?? [];
       }
       return session;
     },

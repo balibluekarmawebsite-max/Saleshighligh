@@ -9,6 +9,7 @@ declare module "next-auth" {
       assignedProperties: string[];
       canManageQr: boolean;
       canAccessMarketingOs: boolean;
+      marketingOsSections: string[];
     } & DefaultSession["user"];
   }
 
@@ -17,6 +18,7 @@ declare module "next-auth" {
     assignedProperties?: string[];
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
+    marketingOsSections?: string[];
   }
 }
 
@@ -27,5 +29,6 @@ declare module "next-auth/jwt" {
     assignedProperties?: string[];
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
+    marketingOsSections?: string[];
   }
 }

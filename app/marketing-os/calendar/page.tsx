@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarRange } from "lucide-react";
 
 import { MarketingCalendar } from "@/components/marketing-os/marketing-calendar";
+import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
 import { thisMonth } from "@/lib/marketing-os/calendar";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +15,9 @@ export const dynamic = "force-dynamic";
  * views. Backed by the marketing_events table. Has its own route so it isn't
  * handled by the sample-data [view] placeholder.
  */
-export default function MarketingCalendarPage() {
+export default async function MarketingCalendarPage() {
+  if (!canAccessMosSection(await getCurrentUser(), "calendar"))
+    redirect("/marketing-os");
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
