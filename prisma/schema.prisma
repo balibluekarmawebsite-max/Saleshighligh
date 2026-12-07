@@ -990,6 +990,12 @@ model MarketingProject {
   assigneeIds  String[]                 @default([])
   due          DateTime?                @db.Date
   notes        String?
+  /// Lifecycle. Both null = active; archivedAt set = archived; deletedAt set =
+  /// in the recycle bin (restorable until an admin purges it).
+  archivedAt   DateTime?
+  archivedBy   String?
+  deletedAt    DateTime?
+  deletedBy    String?
   createdAt    DateTime                 @default(now())
   updatedAt    DateTime                 @updatedAt
 
@@ -1183,6 +1189,8 @@ model User {
   canManageQr        Boolean   @default(false)
   /// Grants access to the Marketing OS module. ADMIN always has access regardless.
   canAccessMarketingOs Boolean @default(false)
+  /// Grants permission to delete / purge Marketing OS projects. ADMIN always can.
+  canDeleteProjects    Boolean @default(false)
   /// Which Marketing OS sub-sections this user may open (keys: calendar,
   /// projects, deadlines, workload, budget, content, approvals, units, assets).
   /// Empty = all sections. ADMIN always sees all. Only meaningful with access.

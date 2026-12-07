@@ -135,6 +135,11 @@ export interface MarketingProjectRow extends ProjectDraft {
   /** Checklist roll-up for the card badges. */
   taskCount: number;
   doneCount: number;
+  /** Lifecycle (ISO) — set when archived / in the recycle bin. */
+  archivedAt: string | null;
+  archivedBy: string | null;
+  deletedAt: string | null;
+  deletedBy: string | null;
 }
 
 export interface ProjectTaskRow {

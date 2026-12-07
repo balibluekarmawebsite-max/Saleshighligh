@@ -19,6 +19,9 @@ export function dueToDate(ymd: string | null): Date | null {
 function ymd(d: Date | null): string | null {
   return d ? d.toISOString().slice(0, 10) : null;
 }
+function iso(d: Date | null): string | null {
+  return d ? d.toISOString() : null;
+}
 
 function toRow(p: {
   id: string;
@@ -33,6 +36,10 @@ function toRow(p: {
   assigneeIds: string[];
   due: Date | null;
   notes: string | null;
+  archivedAt: Date | null;
+  archivedBy: string | null;
+  deletedAt: Date | null;
+  deletedBy: string | null;
   tasks: { done: boolean }[];
 }): MarketingProjectRow {
   return {
@@ -48,6 +55,10 @@ function toRow(p: {
     assigneeIds: p.assigneeIds,
     due: ymd(p.due),
     notes: p.notes,
+    archivedAt: iso(p.archivedAt),
+    archivedBy: p.archivedBy,
+    deletedAt: iso(p.deletedAt),
+    deletedBy: p.deletedBy,
     taskCount: p.tasks.length,
     doneCount: p.tasks.filter((t) => t.done).length,
   };
@@ -67,13 +78,38 @@ export async function listMarketingTeam(): Promise<MarketingTeamMember[]> {
     .filter((u): u is { id: string; name: string | null; email: string } =>
       Boolean(u.email),
     )
-    .map((u) => ({ id: u.id, name: u.name?.trim() || u.email, email: u.email }));
+    .map((u) => ({
+      id: u.id,
+      name: u.name?.trim() || u.email,
+      email: u.email,
+    }));
 }
 
-/** All projects, due soonest first (undated last), with task roll-up counts. */
+/** Active projects (not archived, not deleted), due soonest first. */
 export async function listProjects(): Promise<MarketingProjectRow[]> {
   const rows = await prisma.marketingProject.findMany({
+    where: { deletedAt: null, archivedAt: null },
     orderBy: [{ due: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    include: { tasks: { select: { done: true } } },
+  });
+  return rows.map(toRow);
+}
+
+/** Archived projects (archived, not deleted), most-recently archived first. */
+export async function listArchivedProjects(): Promise<MarketingProjectRow[]> {
+  const rows = await prisma.marketingProject.findMany({
+    where: { archivedAt: { not: null }, deletedAt: null },
+    orderBy: { archivedAt: "desc" },
+    include: { tasks: { select: { done: true } } },
+  });
+  return rows.map(toRow);
+}
+
+/** Projects in the recycle bin (deleted), most-recently deleted first. */
+export async function listDeletedProjects(): Promise<MarketingProjectRow[]> {
+  const rows = await prisma.marketingProject.findMany({
+    where: { deletedAt: { not: null } },
+    orderBy: { deletedAt: "desc" },
     include: { tasks: { select: { done: true } } },
   });
   return rows.map(toRow);

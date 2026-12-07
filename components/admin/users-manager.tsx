@@ -17,6 +17,7 @@ interface Row {
   assignedProperties: string[];
   canManageQr: boolean;
   canAccessMarketingOs: boolean;
+  canDeleteProjects: boolean;
   marketingOsSections: string[];
 }
 
@@ -88,6 +89,7 @@ export function UsersManager({
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
   const [canQr, setCanQr] = useState(false);
   const [canMos, setCanMos] = useState(false);
+  const [canDel, setCanDel] = useState(false);
   const [mosSecs, setMosSecs] = useState<Set<string>>(new Set());
 
   async function api(method: string, body: unknown) {
@@ -120,6 +122,7 @@ export function UsersManager({
       assignedProperties: [...assigned],
       canManageQr: canQr,
       canAccessMarketingOs: canMos,
+      canDeleteProjects: canDel,
       marketingOsSections: canMos ? [...mosSecs] : [],
     });
     if (ok) {
@@ -130,6 +133,7 @@ export function UsersManager({
       setAssigned(new Set());
       setCanQr(false);
       setCanMos(false);
+      setCanDel(false);
       setMosSecs(new Set());
     }
   }
@@ -238,6 +242,14 @@ export function UsersManager({
             />
             Grant Marketing OS access
           </label>
+          <label className="flex items-center gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={canDel}
+              onChange={() => setCanDel((v) => !v)}
+            />
+            Can delete projects
+          </label>
         </div>
         {canMos && role !== "ADMIN" && (
           <div className="mt-2">
@@ -278,6 +290,7 @@ function UserRow({
     assignedProperties: string[];
     canManageQr: boolean;
     canAccessMarketingOs: boolean;
+    canDeleteProjects: boolean;
     marketingOsSections: string[];
   }) => void;
   onResetPassword: (password: string) => Promise<boolean>;
@@ -289,6 +302,7 @@ function UserRow({
   );
   const [qr, setQr] = useState<boolean>(user.canManageQr);
   const [mos, setMos] = useState<boolean>(user.canAccessMarketingOs);
+  const [del, setDel] = useState<boolean>(user.canDeleteProjects);
   const [secs, setSecs] = useState<Set<string>>(
     new Set(user.marketingOsSections),
   );
@@ -299,6 +313,7 @@ function UserRow({
     role !== user.role ||
     qr !== user.canManageQr ||
     mos !== user.canAccessMarketingOs ||
+    del !== user.canDeleteProjects ||
     !sameSet(assigned, user.assignedProperties) ||
     !sameSet(secs, user.marketingOsSections);
 
@@ -391,6 +406,19 @@ function UserRow({
             onToggle={(k) => setSecs((prev) => toggle(prev, k))}
           />
         )}
+        <label className="mt-2 flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={role === "ADMIN" ? true : del}
+            disabled={role === "ADMIN"}
+            onChange={() => setDel((v) => !v)}
+          />
+          {role === "ADMIN" ? (
+            <span className="text-muted-foreground">can delete (admin)</span>
+          ) : (
+            "Can delete projects"
+          )}
+        </label>
       </td>
       <td className="px-3 py-2">
         <div className="flex flex-col items-stretch gap-2 sm:items-end">
@@ -405,6 +433,7 @@ function UserRow({
                 assignedProperties: [...assigned],
                 canManageQr: qr,
                 canAccessMarketingOs: mos,
+                canDeleteProjects: del,
                 marketingOsSections: mos ? [...secs] : [],
               })
             }

@@ -34,6 +34,7 @@ export async function GET() {
       assignedProperties: true,
       canManageQr: true,
       canAccessMarketingOs: true,
+      canDeleteProjects: true,
       marketingOsSections: true,
       createdAt: true,
     },
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
     assignedProperties?: string[];
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
+    canDeleteProjects?: boolean;
     marketingOsSections?: unknown;
   };
   const email = (body.email ?? "").toLowerCase().trim();
@@ -83,6 +85,7 @@ export async function POST(req: NextRequest) {
   const passwordHash = await bcrypt.hash(password, 10);
   const canManageQr = body.canManageQr === true;
   const canAccessMarketingOs = body.canAccessMarketingOs === true;
+  const canDeleteProjects = body.canDeleteProjects === true;
   const marketingOsSections = canAccessMarketingOs
     ? cleanSections(body.marketingOsSections)
     : [];
@@ -95,6 +98,7 @@ export async function POST(req: NextRequest) {
       assignedProperties,
       canManageQr,
       canAccessMarketingOs,
+      canDeleteProjects,
       marketingOsSections,
     },
     select: { id: true, email: true, role: true },
@@ -104,6 +108,7 @@ export async function POST(req: NextRequest) {
     assignedProperties,
     canManageQr,
     canAccessMarketingOs,
+    canDeleteProjects,
     marketingOsSections,
   });
   return Response.json({ ok: true, user });
@@ -121,6 +126,7 @@ export async function PATCH(req: NextRequest) {
     password?: string;
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
+    canDeleteProjects?: boolean;
     marketingOsSections?: unknown;
   };
   if (!body.id)
@@ -132,6 +138,7 @@ export async function PATCH(req: NextRequest) {
     passwordHash?: string;
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
+    canDeleteProjects?: boolean;
     marketingOsSections?: string[];
   } = {};
   if (body.role && ROLES.includes(body.role as UserRole))
@@ -146,6 +153,8 @@ export async function PATCH(req: NextRequest) {
     data.canManageQr = body.canManageQr;
   if (typeof body.canAccessMarketingOs === "boolean")
     data.canAccessMarketingOs = body.canAccessMarketingOs;
+  if (typeof body.canDeleteProjects === "boolean")
+    data.canDeleteProjects = body.canDeleteProjects;
   if (body.marketingOsSections !== undefined)
     data.marketingOsSections = cleanSections(body.marketingOsSections);
   // Dropping Marketing OS access clears the section list.
@@ -161,6 +170,7 @@ export async function PATCH(req: NextRequest) {
       assignedProperties: true,
       canManageQr: true,
       canAccessMarketingOs: true,
+      canDeleteProjects: true,
       marketingOsSections: true,
     },
   });
@@ -169,6 +179,7 @@ export async function PATCH(req: NextRequest) {
     assignedProperties: user.assignedProperties,
     canManageQr: user.canManageQr,
     canAccessMarketingOs: user.canAccessMarketingOs,
+    canDeleteProjects: user.canDeleteProjects,
   });
   return Response.json({ ok: true, user });
 }

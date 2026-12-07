@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   CheckSquare,
   KanbanSquare,
+  Lock,
   Mail,
   Plus,
+  RotateCcw,
   Square,
   Table as TableIcon,
   Trash2,
@@ -17,15 +21,21 @@ import {
   bulkCreateMarketingProjectsAction,
   createMarketingProjectAction,
   createProjectTaskAction,
-  deleteMarketingProjectAction,
+  archiveProjectAction,
   deleteProjectTaskAction,
   extractMarketingProjectsAction,
+  listArchivedProjectsAction,
+  listDeletedProjectsAction,
   listMarketingProjectsAction,
   listMarketingTeamAction,
   listProjectTasksAction,
   moveProjectAction,
   notifyProjectOwnerAction,
+  purgeProjectAction,
+  restoreProjectAction,
+  softDeleteProjectAction,
   toggleProjectTaskAction,
+  unarchiveProjectAction,
   updateMarketingProjectAction,
 } from "@/app/marketing-os/projects/actions";
 import {
@@ -57,7 +67,7 @@ import {
 } from "@/lib/marketing-os/projects";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "board" | "table";
+type ViewMode = "board" | "table" | "archived" | "recycle";
 type Editor = ({ id: string | null } & Omit<ProjectDraft, "due">) & {
   due: string;
 };
@@ -118,6 +128,19 @@ export function ProjectDatabase() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
 
+  // Lifecycle: permissions, archive + recycle-bin lists, delete confirm.
+  const [canDelete, setCanDelete] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [archived, setArchived] = useState<MarketingProjectRow[]>([]);
+  const [deleted, setDeleted] = useState<MarketingProjectRow[]>([]);
+  const [confirmDel, setConfirmDel] = useState<{
+    id: string;
+    name: string;
+    mode: "soft" | "purge";
+  } | null>(null);
+  const [confirmPw, setConfirmPw] = useState("");
+  const [lifeBusy, setLifeBusy] = useState(false);
+
   const [importOpen, setImportOpen] = useState(false);
   const [impText, setImpText] = useState("");
   const [impImage, setImpImage] = useState<UploadImage>(null);
@@ -135,7 +158,18 @@ export function ProjectDatabase() {
     const r = await listMarketingProjectsAction();
     if (gen !== loadGen.current) return;
     setProjects(r.ok ? (r.projects ?? []) : []);
+    setCanDelete(r.canDelete ?? false);
+    setNeedsPassword(r.needsPassword ?? false);
     setLoading(false);
+  }, []);
+
+  const loadArchived = useCallback(async () => {
+    const r = await listArchivedProjectsAction();
+    if (r.ok) setArchived(r.projects ?? []);
+  }, []);
+  const loadDeleted = useCallback(async () => {
+    const r = await listDeletedProjectsAction();
+    if (r.ok) setDeleted(r.projects ?? []);
   }, []);
 
   useEffect(() => {
@@ -143,10 +177,80 @@ export function ProjectDatabase() {
   }, [load]);
 
   useEffect(() => {
+    void loadArchived();
+    void loadDeleted();
+  }, [loadArchived, loadDeleted]);
+
+  useEffect(() => {
     void listMarketingTeamAction().then((r) => {
       if (r.ok && r.team) setTeam(r.team);
     });
   }, []);
+
+  function requestDelete(id: string) {
+    const p = [...projects, ...archived].find((x) => x.id === id);
+    setConfirmPw("");
+    setConfirmDel({ id, name: p?.name ?? "this project", mode: "soft" });
+  }
+  function requestPurge(id: string) {
+    const p = deleted.find((x) => x.id === id);
+    setConfirmPw("");
+    setConfirmDel({ id, name: p?.name ?? "this project", mode: "purge" });
+  }
+  async function confirmDelete() {
+    if (!confirmDel) return;
+    setLifeBusy(true);
+    const { id, mode } = confirmDel;
+    const r =
+      mode === "soft"
+        ? await softDeleteProjectAction({
+            id,
+            password: confirmPw || undefined,
+          })
+        : await purgeProjectAction({ id, password: confirmPw || undefined });
+    setLifeBusy(false);
+    if (r.ok) {
+      setConfirmDel(null);
+      setConfirmPw("");
+      setEditor(null);
+      await Promise.all([load(), loadArchived(), loadDeleted()]);
+      setMsg({
+        ok: true,
+        text:
+          mode === "soft"
+            ? "Moved to the recycle bin."
+            : "Permanently deleted.",
+      });
+    } else {
+      setMsg({ ok: false, text: r.message ?? "Could not delete." });
+    }
+  }
+  async function archiveProject(id: string) {
+    setLifeBusy(true);
+    const r = await archiveProjectAction(id);
+    setLifeBusy(false);
+    if (r.ok) {
+      setEditor(null);
+      await Promise.all([load(), loadArchived()]);
+      setMsg({ ok: true, text: "Project archived." });
+    } else {
+      setMsg({ ok: false, text: r.message ?? "Could not archive." });
+    }
+  }
+  async function unarchiveProject(id: string) {
+    const r = await unarchiveProjectAction(id);
+    if (r.ok) {
+      await Promise.all([load(), loadArchived()]);
+      setMsg({ ok: true, text: "Moved back to active." });
+    } else setMsg({ ok: false, text: r.message ?? "Could not unarchive." });
+  }
+  async function restoreProject(id: string) {
+    const r = await restoreProjectAction(id);
+    if (r.ok) {
+      await Promise.all([load(), loadDeleted()]);
+      setMsg({ ok: true, text: "Project restored." });
+    } else setMsg({ ok: false, text: r.message ?? "Could not restore." });
+  }
 
   function openEdit(p: MarketingProjectRow) {
     setMsg(null);
@@ -195,20 +299,6 @@ export function ProjectDatabase() {
         } else {
           setMsg({ ok: false, text: r.message ?? "Could not save." });
         }
-      } finally {
-        setSaving(false);
-      }
-    })();
-  }
-
-  function removeProject(id: string) {
-    if (!confirm("Delete this project?")) return;
-    setSaving(true);
-    void (async () => {
-      try {
-        await deleteMarketingProjectAction(id);
-        setEditor(null);
-        await load();
       } finally {
         setSaving(false);
       }
@@ -358,6 +448,32 @@ export function ProjectDatabase() {
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setView("archived")}
+            className={cn(
+              "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+              view === "archived"
+                ? "bg-brand-teal text-white"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Archived{archived.length > 0 ? ` (${archived.length})` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("recycle")}
+            className={cn(
+              "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
+              view === "recycle"
+                ? "bg-brand-teal text-white"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Recycle bin{deleted.length > 0 ? ` (${deleted.length})` : ""}
+          </button>
         </div>
 
         {view === "board" && (
@@ -406,6 +522,26 @@ export function ProjectDatabase() {
         <div className="rounded-card border border-glass-border bg-glass-strong p-10 text-center text-sm text-muted-foreground shadow-soft backdrop-blur">
           Loading…
         </div>
+      ) : view === "archived" ? (
+        <LifecycleList
+          rows={archived}
+          kind="archived"
+          canDelete={canDelete}
+          busy={lifeBusy}
+          onPrimary={unarchiveProject}
+          onDelete={requestDelete}
+          onOpen={openEdit}
+        />
+      ) : view === "recycle" ? (
+        <LifecycleList
+          rows={deleted}
+          kind="recycle"
+          canDelete={canDelete}
+          busy={lifeBusy}
+          onPrimary={restoreProject}
+          onDelete={requestPurge}
+          onOpen={null}
+        />
       ) : projects.length === 0 ? (
         <div className="rounded-card border border-glass-border bg-glass-strong p-10 text-center text-sm text-muted-foreground shadow-soft backdrop-blur">
           No projects yet. Add one, or import a list with AI.
@@ -475,8 +611,9 @@ export function ProjectDatabase() {
         <ProjectTable
           rows={[...projects].sort(byDue)}
           today={today}
+          canDelete={canDelete}
           onEdit={openEdit}
-          onDelete={removeProject}
+          onDelete={requestDelete}
         />
       )}
 
@@ -485,7 +622,9 @@ export function ProjectDatabase() {
           editor={editor}
           setEditor={setEditor}
           onSave={saveEditor}
-          onDelete={removeProject}
+          onDelete={requestDelete}
+          onArchive={archiveProject}
+          canDelete={canDelete}
           saving={saving}
           msg={msg}
           team={team}
@@ -507,6 +646,203 @@ export function ProjectDatabase() {
           msg={impMsg}
         />
       )}
+
+      {confirmDel && (
+        <ConfirmDeleteModal
+          name={confirmDel.name}
+          mode={confirmDel.mode}
+          needsPassword={needsPassword}
+          password={confirmPw}
+          onPassword={setConfirmPw}
+          busy={lifeBusy}
+          onConfirm={confirmDelete}
+          onClose={() => setConfirmDel(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Archived / recycle-bin list with restore + delete actions. */
+function LifecycleList({
+  rows,
+  kind,
+  canDelete,
+  busy,
+  onPrimary,
+  onDelete,
+  onOpen,
+}: {
+  rows: MarketingProjectRow[];
+  kind: "archived" | "recycle";
+  canDelete: boolean;
+  busy: boolean;
+  onPrimary: (id: string) => void;
+  onDelete: (id: string) => void;
+  onOpen: ((p: MarketingProjectRow) => void) | null;
+}) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-card border border-dashed border-glass-border bg-glass-strong p-10 text-center text-sm text-muted-foreground shadow-soft backdrop-blur">
+        {kind === "archived"
+          ? "No archived projects. Archive a project from its editor to park it here."
+          : "The recycle bin is empty. Deleted projects land here and can be restored."}
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-hidden rounded-card border border-glass-border bg-glass-strong shadow-soft backdrop-blur">
+      <ul className="divide-glass-border/60 divide-y">
+        {rows.map((p) => {
+          const when = kind === "archived" ? p.archivedAt : p.deletedAt;
+          const whenBy = kind === "archived" ? p.archivedBy : p.deletedBy;
+          return (
+            <li
+              key={p.id}
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-foreground">
+                  {onOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(p)}
+                      className="hover:underline"
+                    >
+                      {p.name}
+                    </button>
+                  ) : (
+                    p.name
+                  )}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {[p.unit, p.owner].filter(Boolean).join(" · ") || "—"}
+                  {when
+                    ? ` · ${kind === "archived" ? "archived" : "deleted"} ${when.slice(0, 10)}`
+                    : ""}
+                  {whenBy ? ` by ${whenBy}` : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPrimary(p.id)}
+                  disabled={busy || (kind === "recycle" && !canDelete)}
+                  className="inline-flex items-center gap-1 rounded-md border border-glass-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                >
+                  {kind === "archived" ? (
+                    <>
+                      <ArchiveRestore className="h-3.5 w-3.5" /> Unarchive
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="h-3.5 w-3.5" /> Restore
+                    </>
+                  )}
+                </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(p.id)}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1 rounded-md border border-variance-negative/40 px-2.5 py-1.5 text-xs font-medium text-variance-negative transition-colors hover:bg-variance-negative/10 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {kind === "archived" ? "Delete" : "Delete forever"}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Password-confirmed delete / purge dialog. */
+function ConfirmDeleteModal({
+  name,
+  mode,
+  needsPassword,
+  password,
+  onPassword,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  name: string;
+  mode: "soft" | "purge";
+  needsPassword: boolean;
+  password: string;
+  onPassword: (v: string) => void;
+  busy: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const purge = mode === "purge";
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 p-4 backdrop-blur-sm">
+      <div className="my-auto w-full max-w-md rounded-card border border-glass-border bg-background p-5 shadow-soft">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-variance-negative/10 text-variance-negative">
+            <Trash2 className="h-4 w-4" />
+          </span>
+          <h3 className="text-lg font-semibold text-foreground">
+            {purge ? "Delete permanently?" : "Delete project?"}
+          </h3>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {purge ? (
+            <>
+              <span className="font-medium text-foreground">{name}</span> will
+              be permanently deleted. This cannot be undone.
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-foreground">{name}</span> will
+              be moved to the recycle bin. You can restore it later.
+            </>
+          )}
+        </p>
+        {needsPassword && (
+          <label className="mt-3 block">
+            <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Lock className="h-3.5 w-3.5" /> Confirm with your password
+            </span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => onPassword(e.target.value)}
+              autoFocus
+              placeholder="Your account password"
+              className="w-full rounded-md border border-glass-border bg-card px-3 py-2 text-sm outline-none focus:border-brand-teal"
+            />
+          </label>
+        )}
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={busy || (needsPassword && !password)}
+            className="rounded-md bg-variance-negative px-4 py-1.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            {busy
+              ? "Working…"
+              : purge
+                ? "Delete forever"
+                : "Move to recycle bin"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -599,11 +935,13 @@ function BoardCard({
 function ProjectTable({
   rows,
   today,
+  canDelete,
   onEdit,
   onDelete,
 }: {
   rows: MarketingProjectRow[];
   today: string;
+  canDelete: boolean;
   onEdit: (p: MarketingProjectRow) => void;
   onDelete: (id: string) => void;
 }) {
@@ -687,14 +1025,16 @@ function ProjectTable({
                   {fmtDue(p.due)}
                 </td>
                 <td className="px-3 py-2.5 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onDelete(p.id)}
-                    className="rounded p-1 text-variance-negative hover:bg-variance-negative/10"
-                    aria-label="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(p.id)}
+                      className="rounded p-1 text-variance-negative hover:bg-variance-negative/10"
+                      aria-label="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </td>
               </tr>
             );
@@ -730,6 +1070,8 @@ function ProjectEditor({
   setEditor,
   onSave,
   onDelete,
+  onArchive,
+  canDelete,
   saving,
   msg,
   team,
@@ -739,6 +1081,8 @@ function ProjectEditor({
   setEditor: (e: Editor | null) => void;
   onSave: () => void;
   onDelete: (id: string) => void;
+  onArchive: (id: string) => void;
+  canDelete: boolean;
   saving: boolean;
   msg: { ok: boolean; text: string } | null;
   team: MarketingTeamMember[];
@@ -1192,6 +1536,16 @@ function ProjectEditor({
             </button>
           )}
           {editor.id && (
+            <button
+              type="button"
+              onClick={() => onArchive(editor.id!)}
+              disabled={saving}
+              className="inline-flex items-center gap-1 rounded-md border border-glass-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              <Archive className="h-3.5 w-3.5" /> Archive
+            </button>
+          )}
+          {editor.id && canDelete && (
             <button
               type="button"
               onClick={() => onDelete(editor.id!)}

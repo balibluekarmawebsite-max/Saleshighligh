@@ -22,6 +22,7 @@ export default async function UsersAdminPage() {
         assignedProperties: true,
         canManageQr: true,
         canAccessMarketingOs: true,
+        canDeleteProjects: true,
         marketingOsSections: true,
       },
     }),

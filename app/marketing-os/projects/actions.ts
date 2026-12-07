@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import bcrypt from "bcryptjs";
 
 import { logAudit } from "@/lib/audit";
 import { canAccessMarketingOs, getCurrentUser } from "@/lib/auth-helpers";
@@ -24,6 +25,8 @@ import {
 import { extractMarketingProjects } from "@/lib/marketing-os/projects-ai";
 import {
   dueToDate,
+  listArchivedProjects,
+  listDeletedProjects,
   listMarketingTeam,
   listProjectTasks,
   listProjects,
@@ -33,16 +36,190 @@ async function requireAccess(): Promise<boolean> {
   return canAccessMarketingOs(await getCurrentUser());
 }
 
+function whoAmI(me: Awaited<ReturnType<typeof getCurrentUser>>): string {
+  return me?.name?.trim() || me?.email || "Unknown";
+}
+
+/**
+ * Who may delete/archive projects, and whether a password is required to
+ * confirm. ADMIN always; others only with the per-user canDeleteProjects grant.
+ * In open mode (no AUTH_SECRET) everyone is the synthetic admin, no password.
+ */
+async function deletePermission(): Promise<{
+  me: Awaited<ReturnType<typeof getCurrentUser>>;
+  canDelete: boolean;
+  needsPassword: boolean;
+  passwordHash: string | null;
+}> {
+  const me = await getCurrentUser();
+  if (!me)
+    return { me, canDelete: false, needsPassword: false, passwordHash: null };
+  if (!process.env.AUTH_SECRET)
+    return { me, canDelete: true, needsPassword: false, passwordHash: null };
+  const u = await prisma.user.findUnique({
+    where: { id: me.id },
+    select: { role: true, canDeleteProjects: true, passwordHash: true },
+  });
+  if (!u)
+    return { me, canDelete: false, needsPassword: false, passwordHash: null };
+  const canDelete = u.role === "ADMIN" || u.canDeleteProjects;
+  return {
+    me,
+    canDelete,
+    needsPassword: canDelete && !!u.passwordHash,
+    passwordHash: u.passwordHash ?? null,
+  };
+}
+
+async function passwordOk(
+  passwordHash: string | null,
+  password: string | undefined,
+): Promise<boolean> {
+  if (!passwordHash) return true; // SSO user with no password — already authenticated
+  if (!password) return false;
+  return bcrypt.compare(password, passwordHash);
+}
+
 export interface ProjectsResult {
   ok: boolean;
   error?: string;
   projects?: MarketingProjectRow[];
+  /** UI permission flags (so the client knows whether to show delete / ask a password). */
+  canDelete?: boolean;
+  needsPassword?: boolean;
 }
 
 export async function listMarketingProjectsAction(): Promise<ProjectsResult> {
   if (!(await requireAccess()))
     return { ok: false, error: "No access to Marketing OS." };
-  return { ok: true, projects: await listProjects() };
+  const perm = await deletePermission();
+  return {
+    ok: true,
+    projects: await listProjects(),
+    canDelete: perm.canDelete,
+    needsPassword: perm.needsPassword,
+  };
+}
+
+/** Archived projects (for the Archived view). */
+export async function listArchivedProjectsAction(): Promise<ProjectsResult> {
+  if (!(await requireAccess()))
+    return { ok: false, error: "No access to Marketing OS." };
+  return { ok: true, projects: await listArchivedProjects() };
+}
+
+/** Recycle-bin projects (for the Recycle bin view). */
+export async function listDeletedProjectsAction(): Promise<ProjectsResult> {
+  if (!(await requireAccess()))
+    return { ok: false, error: "No access to Marketing OS." };
+  const perm = await deletePermission();
+  return {
+    ok: true,
+    projects: await listDeletedProjects(),
+    canDelete: perm.canDelete,
+    needsPassword: perm.needsPassword,
+  };
+}
+
+// ── Lifecycle: archive / recycle bin ─────────────────────────────────────────
+
+/** Move a project to the archive (any Marketing OS user). */
+export async function archiveProjectAction(id: string): Promise<SaveResult> {
+  const me = await getCurrentUser();
+  if (!canAccessMarketingOs(me))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!id) return { ok: false, message: "Missing project id." };
+  await prisma.marketingProject.update({
+    where: { id },
+    data: { archivedAt: new Date(), archivedBy: whoAmI(me), deletedAt: null },
+  });
+  await logAudit("mos_project_archive", id, {}).catch(() => {});
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+/** Bring an archived project back to active. */
+export async function unarchiveProjectAction(id: string): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!id) return { ok: false, message: "Missing project id." };
+  await prisma.marketingProject.update({
+    where: { id },
+    data: { archivedAt: null, archivedBy: null },
+  });
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+/** Soft-delete to the recycle bin. Needs delete permission + password. */
+export async function softDeleteProjectAction(input: {
+  id: string;
+  password?: string;
+}): Promise<SaveResult> {
+  const perm = await deletePermission();
+  if (!perm.canDelete)
+    return {
+      ok: false,
+      message: "You don't have permission to delete projects.",
+    };
+  if (
+    perm.needsPassword &&
+    !(await passwordOk(perm.passwordHash, input.password))
+  )
+    return { ok: false, message: "Incorrect password." };
+  if (!input.id) return { ok: false, message: "Missing project id." };
+  await prisma.marketingProject.update({
+    where: { id: input.id },
+    data: {
+      deletedAt: new Date(),
+      deletedBy: whoAmI(perm.me),
+      archivedAt: null,
+    },
+  });
+  await logAudit("mos_project_soft_delete", input.id, {}).catch(() => {});
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+/** Restore a project from the recycle bin to active. Delete permission. */
+export async function restoreProjectAction(id: string): Promise<SaveResult> {
+  const perm = await deletePermission();
+  if (!perm.canDelete)
+    return {
+      ok: false,
+      message: "You don't have permission to restore projects.",
+    };
+  if (!id) return { ok: false, message: "Missing project id." };
+  await prisma.marketingProject.update({
+    where: { id },
+    data: { deletedAt: null, deletedBy: null, archivedAt: null },
+  });
+  await logAudit("mos_project_restore", id, {}).catch(() => {});
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+/** Permanently delete from the recycle bin. Needs delete permission + password. */
+export async function purgeProjectAction(input: {
+  id: string;
+  password?: string;
+}): Promise<SaveResult> {
+  const perm = await deletePermission();
+  if (!perm.canDelete)
+    return {
+      ok: false,
+      message: "You don't have permission to delete projects.",
+    };
+  if (
+    perm.needsPassword &&
+    !(await passwordOk(perm.passwordHash, input.password))
+  )
+    return { ok: false, message: "Incorrect password." };
+  if (!input.id) return { ok: false, message: "Missing project id." };
+  await prisma.marketingProject.deleteMany({ where: { id: input.id } });
+  await logAudit("mos_project_purge", input.id, {}).catch(() => {});
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
 }
 
 export interface SaveResult {
@@ -151,18 +328,6 @@ export async function updateMarketingProjectAction(
   }
   revalidatePath("/marketing-os/projects");
   return { ok: true, message };
-}
-
-export async function deleteMarketingProjectAction(
-  id: string,
-): Promise<SaveResult> {
-  if (!(await requireAccess()))
-    return { ok: false, message: "No access to Marketing OS." };
-  if (!id) return { ok: false, message: "Missing project id." };
-  await prisma.marketingProject.deleteMany({ where: { id } });
-  await logAudit("mos_project_delete", id, {}).catch(() => {});
-  revalidatePath("/marketing-os/projects");
-  return { ok: true };
 }
 
 /** Set a single group field (drag-and-drop between board columns). */
