@@ -16,6 +16,7 @@ import {
   type MarketingProjectPriority,
   type MarketingProjectRow,
   type MarketingProjectStatus,
+  type MarketingTeamMember,
   type ProjectDraft,
   type ProjectTaskRow,
   type TaskDraft,
@@ -23,6 +24,7 @@ import {
 import { extractMarketingProjects } from "@/lib/marketing-os/projects-ai";
 import {
   dueToDate,
+  listMarketingTeam,
   listProjectTasks,
   listProjects,
 } from "@/lib/marketing-os/projects-data";
@@ -58,9 +60,20 @@ function dataFrom(draft: ProjectDraft) {
     status: draft.status,
     progress: draft.progress,
     autoProgress: draft.autoProgress,
+    assigneeIds: draft.assigneeIds,
     due: dueToDate(draft.due),
     notes: draft.notes,
   };
+}
+
+/** List the assignable Marketing OS team (users with access). */
+export interface TeamResult {
+  ok: boolean;
+  team?: MarketingTeamMember[];
+}
+export async function listMarketingTeamAction(): Promise<TeamResult> {
+  if (!(await requireAccess())) return { ok: false };
+  return { ok: true, team: await listMarketingTeam() };
 }
 
 /** When a project is in auto-progress mode, recompute its progress from tasks. */
@@ -83,12 +96,23 @@ export async function createMarketingProjectAction(
     return { ok: false, message: "No access to Marketing OS." };
   const draft = normalizeProjectDraft(input);
   if (!draft) return { ok: false, message: "A project needs a name." };
-  await prisma.marketingProject.create({ data: dataFrom(draft) });
+  const created = await prisma.marketingProject.create({
+    data: dataFrom(draft),
+  });
   await logAudit("mos_project_create", draft.name, {
     status: draft.status,
+    assignees: draft.assigneeIds.length,
   }).catch(() => {});
+  // Email the assigned team that they're on a new project.
+  let message: string | undefined;
+  if (draft.assigneeIds.length > 0) {
+    const { sendNewProjectEmail } =
+      await import("@/lib/marketing-os/project-notify");
+    const r = await sendNewProjectEmail(created.id, draft.assigneeIds);
+    message = r.message;
+  }
   revalidatePath("/marketing-os/projects");
-  return { ok: true };
+  return { ok: true, message };
 }
 
 export async function updateMarketingProjectAction(
@@ -99,6 +123,11 @@ export async function updateMarketingProjectAction(
   const draft = normalizeProjectDraft(input);
   if (!draft) return { ok: false, message: "A project needs a name." };
   if (!input.id) return { ok: false, message: "Missing project id." };
+  // Who was already assigned, so we only email the newly-added people.
+  const before = await prisma.marketingProject.findUnique({
+    where: { id: input.id },
+    select: { assigneeIds: true },
+  });
   try {
     await prisma.marketingProject.update({
       where: { id: input.id },
@@ -111,8 +140,17 @@ export async function updateMarketingProjectAction(
   await logAudit("mos_project_update", draft.name, { id: input.id }).catch(
     () => {},
   );
+  let message: string | undefined;
+  const prev = new Set(before?.assigneeIds ?? []);
+  const added = draft.assigneeIds.filter((id) => !prev.has(id));
+  if (added.length > 0) {
+    const { sendNewProjectEmail } =
+      await import("@/lib/marketing-os/project-notify");
+    const r = await sendNewProjectEmail(input.id, added);
+    message = r.message;
+  }
   revalidatePath("/marketing-os/projects");
-  return { ok: true };
+  return { ok: true, message };
 }
 
 export async function deleteMarketingProjectAction(

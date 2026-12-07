@@ -21,6 +21,7 @@ import {
   deleteProjectTaskAction,
   extractMarketingProjectsAction,
   listMarketingProjectsAction,
+  listMarketingTeamAction,
   listProjectTasksAction,
   moveProjectAction,
   notifyProjectOwnerAction,
@@ -50,6 +51,7 @@ import {
   type MarketingProjectPriority,
   type MarketingProjectRow,
   type MarketingProjectStatus,
+  type MarketingTeamMember,
   type ProjectDraft,
   type ProjectTaskRow,
 } from "@/lib/marketing-os/projects";
@@ -98,6 +100,7 @@ function emptyEditor(): Editor {
     status: "ON_TRACK",
     progress: 0,
     autoProgress: false,
+    assigneeIds: [],
     due: "",
     notes: null,
   };
@@ -105,6 +108,7 @@ function emptyEditor(): Editor {
 
 export function ProjectDatabase() {
   const [projects, setProjects] = useState<MarketingProjectRow[]>([]);
+  const [team, setTeam] = useState<MarketingTeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewMode>("board");
   const [groupBy, setGroupBy] = useState<GroupField>("status");
@@ -138,6 +142,12 @@ export function ProjectDatabase() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void listMarketingTeamAction().then((r) => {
+      if (r.ok && r.team) setTeam(r.team);
+    });
+  }, []);
+
   function openEdit(p: MarketingProjectRow) {
     setMsg(null);
     setEditor({
@@ -150,6 +160,7 @@ export function ProjectDatabase() {
       status: p.status,
       progress: p.progress,
       autoProgress: p.autoProgress,
+      assigneeIds: p.assigneeIds,
       due: p.due ?? "",
       notes: p.notes,
     });
@@ -170,6 +181,7 @@ export function ProjectDatabase() {
           status: editor.status,
           progress: editor.progress,
           autoProgress: editor.autoProgress,
+          assigneeIds: editor.assigneeIds,
           due: editor.due || null,
           notes: editor.notes?.trim() || null,
         };
@@ -179,6 +191,7 @@ export function ProjectDatabase() {
         if (r.ok) {
           setEditor(null);
           await load();
+          if (r.message) setMsg({ ok: true, text: r.message });
         } else {
           setMsg({ ok: false, text: r.message ?? "Could not save." });
         }
@@ -475,6 +488,7 @@ export function ProjectDatabase() {
           onDelete={removeProject}
           saving={saving}
           msg={msg}
+          team={team}
           reloadProjects={load}
         />
       )}
@@ -718,6 +732,7 @@ function ProjectEditor({
   onDelete,
   saving,
   msg,
+  team,
   reloadProjects,
 }: {
   editor: Editor;
@@ -726,6 +741,7 @@ function ProjectEditor({
   onDelete: (id: string) => void;
   saving: boolean;
   msg: { ok: boolean; text: string } | null;
+  team: MarketingTeamMember[];
   reloadProjects: () => void | Promise<void>;
 }) {
   const set = (patch: Partial<Editor>) => setEditor({ ...editor, ...patch });
@@ -881,6 +897,48 @@ function ProjectEditor({
               </select>
             </Field>
           </div>
+          <Field label="Assigned team">
+            {team.length === 0 ? (
+              <p className="rounded-md border border-dashed border-glass-border px-3 py-2 text-xs text-muted-foreground">
+                No Marketing OS users yet. Add people under Admin → Users (give
+                them Marketing OS access) and they&apos;ll appear here to
+                assign.
+              </p>
+            ) : (
+              <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-glass-border p-2">
+                {team.map((m) => {
+                  const checked = editor.assigneeIds.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-accent/40"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          set({
+                            assigneeIds: e.target.checked
+                              ? [...editor.assigneeIds, m.id]
+                              : editor.assigneeIds.filter((x) => x !== m.id),
+                          })
+                        }
+                        className="h-3.5 w-3.5 accent-brand-teal"
+                      />
+                      <span className="text-foreground">{m.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {m.email}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Ticked people get an email about the project when you save
+              {editor.id ? " (newly-added only)" : ""}.
+            </p>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Priority">
               <select

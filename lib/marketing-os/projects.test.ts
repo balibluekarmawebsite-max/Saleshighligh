@@ -108,6 +108,7 @@ describe("normalizeProjectDraft", () => {
       status: "AT_RISK",
       progress: 55,
       autoProgress: false,
+      assigneeIds: [],
       due: "2026-12-20",
       notes: null,
     });
@@ -172,6 +173,7 @@ function row(
     status: "ON_TRACK",
     progress: 0,
     autoProgress: false,
+    assigneeIds: [],
     due: null,
     notes: null,
     taskCount: 0,

@@ -985,6 +985,9 @@ model MarketingProject {
   progress     Int                      @default(0)
   /// When true, `progress` is computed from completed tasks / total tasks.
   autoProgress Boolean                  @default(false)
+  /// User ids assigned to this project (the team picked at creation). They are
+  /// emailed a new-project notice. Owner is the single person-in-charge (above).
+  assigneeIds  String[]                 @default([])
   due          DateTime?                @db.Date
   notes        String?
   createdAt    DateTime                 @default(now())

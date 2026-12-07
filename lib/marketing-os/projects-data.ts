@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/prisma";
 import type {
   MarketingProjectRow,
+  MarketingTeamMember,
   ProjectAttachmentRow,
   ProjectThread,
   ProjectTaskRow,
@@ -29,6 +30,7 @@ function toRow(p: {
   status: MarketingProjectRow["status"];
   progress: number;
   autoProgress: boolean;
+  assigneeIds: string[];
   due: Date | null;
   notes: string | null;
   tasks: { done: boolean }[];
@@ -43,11 +45,29 @@ function toRow(p: {
     status: p.status,
     progress: p.progress,
     autoProgress: p.autoProgress,
+    assigneeIds: p.assigneeIds,
     due: ymd(p.due),
     notes: p.notes,
     taskCount: p.tasks.length,
     doneCount: p.tasks.filter((t) => t.done).length,
   };
+}
+
+/** The assignable team: users who can access Marketing OS (ADMIN or granted). */
+export async function listMarketingTeam(): Promise<MarketingTeamMember[]> {
+  const users = await prisma.user.findMany({
+    where: {
+      OR: [{ role: "ADMIN" }, { canAccessMarketingOs: true }],
+      email: { not: null },
+    },
+    select: { id: true, name: true, email: true },
+    orderBy: [{ name: "asc" }, { email: "asc" }],
+  });
+  return users
+    .filter((u): u is { id: string; name: string | null; email: string } =>
+      Boolean(u.email),
+    )
+    .map((u) => ({ id: u.id, name: u.name?.trim() || u.email, email: u.email }));
 }
 
 /** All projects, due soonest first (undated last), with task roll-up counts. */

@@ -118,8 +118,17 @@ export interface ProjectDraft {
   status: MarketingProjectStatus;
   progress: number; // 0-100
   autoProgress: boolean;
+  /** User ids of the assigned team (emailed on creation). */
+  assigneeIds: string[];
   due: string | null; // YYYY-MM-DD
   notes: string | null;
+}
+
+/** An assignable team member (a user with Marketing OS access). */
+export interface MarketingTeamMember {
+  id: string;
+  name: string;
+  email: string;
 }
 export interface MarketingProjectRow extends ProjectDraft {
   id: string;
@@ -235,6 +244,7 @@ export function normalizeProjectDraft(raw: {
   status?: unknown;
   progress?: unknown;
   autoProgress?: unknown;
+  assigneeIds?: unknown;
   due?: unknown;
   notes?: unknown;
 }): ProjectDraft | null {
@@ -251,6 +261,9 @@ export function normalizeProjectDraft(raw: {
     status: resolveStatus(String(raw.status ?? "")),
     progress: clampProgress(raw.progress),
     autoProgress: Boolean(raw.autoProgress),
+    assigneeIds: Array.isArray(raw.assigneeIds)
+      ? raw.assigneeIds.filter((x): x is string => typeof x === "string")
+      : [],
     due,
     notes: str(raw.notes),
   };

@@ -144,3 +144,128 @@ function escapeHtml(s: string): string {
       ]!,
   );
 }
+
+export interface NewProjectEmailResult {
+  ok: boolean;
+  sent: number;
+  message: string;
+}
+
+/**
+ * Email the assigned team that they've been put on a new project. Sends one
+ * branded message per assignee (personal greeting), with the full project
+ * details. Recipients are User ids (from the Marketing OS roster).
+ */
+export async function sendNewProjectEmail(
+  projectId: string,
+  recipientUserIds: string[],
+): Promise<NewProjectEmailResult> {
+  const ids = Array.from(new Set(recipientUserIds.filter(Boolean)));
+  if (ids.length === 0)
+    return { ok: true, sent: 0, message: "No assignees to notify." };
+  if (!isSmtpConfigured())
+    return {
+      ok: false,
+      sent: 0,
+      message: "Email is not configured on the server (SMTP settings missing).",
+    };
+
+  const p = await prisma.marketingProject.findUnique({
+    where: { id: projectId },
+  });
+  if (!p) return { ok: false, sent: 0, message: "Project not found." };
+
+  const users = (
+    await prisma.user.findMany({
+      where: { id: { in: ids }, email: { not: null } },
+      select: { id: true, name: true, email: true },
+    })
+  ).filter((u): u is { id: string; name: string | null; email: string } =>
+    Boolean(u.email),
+  );
+  if (users.length === 0)
+    return { ok: false, sent: 0, message: "No assignee emails found." };
+
+  const assignees = users.map((u) => u.name?.trim() || u.email);
+  const due = p.due ? p.due.toISOString().slice(0, 10) : "—";
+  const base = appBaseUrl();
+  const link = base ? `${base}/marketing-os/projects` : "";
+  const rows: [string, string][] = [
+    ["Owner / in charge", p.owner ?? "—"],
+    ["Unit", p.unit ?? "—"],
+    ["Priority", priorityMeta(p.priority).label],
+    ["Status", statusMeta(p.status).label],
+    ["Stage", p.stage],
+    ["Due date", due],
+    ["Assigned team", assignees.join(", ")],
+  ];
+  const subject = `New project assigned — ${p.name}`;
+
+  const detailRowsHtml = rows
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:6px 16px 6px 0;color:#64748b;white-space:nowrap">${k}</td><td style="padding:6px 0;font-weight:600;color:#0f172a">${escapeHtml(v)}</td></tr>`,
+    )
+    .join("");
+
+  let sent = 0;
+  for (const u of users) {
+    const greet = u.name?.trim() || "there";
+    const text = [
+      `Hi ${greet},`,
+      ``,
+      `You've been assigned to a new marketing project:`,
+      ``,
+      `${p.name}`,
+      ...rows.map(([k, v]) => `  ${k}: ${v}`),
+      p.notes ? `\nNotes: ${p.notes}` : ``,
+      link ? `\nOpen the Project Database: ${link}` : ``,
+    ]
+      .filter((l) => l !== "")
+      .join("\n");
+
+    const html = `
+  <div style="background:#f1f5f9;padding:24px;font-family:Arial,Helvetica,sans-serif">
+    <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
+      <div style="background:#0F4C5C;padding:20px 28px">
+        <p style="margin:0;color:#ffffff;font-size:13px;letter-spacing:.08em;text-transform:uppercase">Blue Karma · Marketing OS</p>
+        <p style="margin:4px 0 0;color:#C9A227;font-size:18px;font-weight:700">New project assigned</p>
+      </div>
+      <div style="padding:24px 28px">
+        <p style="margin:0 0 12px;color:#0f172a">Hi ${escapeHtml(greet)}, you've been added to this project:</p>
+        <h2 style="margin:0 0 16px;color:#0F4C5C;font-size:20px">${escapeHtml(p.name)}</h2>
+        <table style="border-collapse:collapse;font-size:14px;width:100%">${detailRowsHtml}</table>
+        ${
+          p.notes
+            ? `<div style="margin-top:16px;padding:12px 14px;background:#f8fafc;border-left:3px solid #C9A227;border-radius:4px"><span style="color:#64748b;font-size:13px">Notes</span><br/><span style="color:#0f172a">${escapeHtml(p.notes)}</span></div>`
+            : ""
+        }
+        ${
+          link
+            ? `<p style="margin:24px 0 0"><a href="${link}" style="background:#C9A227;color:#0F4C5C;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:700;display:inline-block">Open the Project Database</a></p>`
+            : ""
+        }
+      </div>
+      <div style="padding:14px 28px;background:#f8fafc;border-top:1px solid #e2e8f0">
+        <p style="margin:0;color:#94a3b8;font-size:12px">You're receiving this because you were assigned to this project in Marketing OS.</p>
+      </div>
+    </div>
+  </div>`;
+
+    try {
+      await sendMail({ to: [u.email], subject, html, text });
+      sent++;
+    } catch {
+      // Keep going; report the partial count.
+    }
+  }
+
+  return {
+    ok: sent > 0,
+    sent,
+    message:
+      sent > 0
+        ? `Notified ${sent} assignee${sent === 1 ? "" : "s"}.`
+        : "Could not send the assignment emails.",
+  };
+}
