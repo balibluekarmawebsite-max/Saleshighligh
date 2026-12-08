@@ -16,7 +16,10 @@ import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { isLockedStatus } from "@/lib/weekly/editor-data";
 import { applyImportRows } from "@/lib/weekly/import/apply-core";
-import { extractSectionRows, type ExtractFile } from "@/lib/weekly/import/extract";
+import {
+  extractSectionRows,
+  type ExtractFile,
+} from "@/lib/weekly/import/extract";
 import { resolveSection } from "@/lib/weekly/import/section-resolve";
 import { tryVhpParse } from "@/lib/weekly/import/vhp-parse";
 import { isWeekId, weekMeta } from "@/lib/weekly/week";
@@ -36,17 +39,34 @@ export interface ApiImportInput {
 export interface ApiImportResult {
   status: number;
   body:
-    | { ok: true; property: string; week_ending: string; section: string; written: number; created: boolean; message: string }
+    | {
+        ok: true;
+        property: string;
+        week_ending: string;
+        section: string;
+        written: number;
+        created: boolean;
+        /** Which path parsed the file: "vhp" (exact deterministic parser) or "ai" (Groq fallback). */
+        via: string;
+        /** The caller's `source` tag, echoed back for log/trace correlation (null if none sent). */
+        source: string | null;
+        message: string;
+      }
     | { ok: false; error: string };
 }
 
-const fail = (status: number, error: string): ApiImportResult => ({ status, body: { ok: false, error } });
+const fail = (status: number, error: string): ApiImportResult => ({
+  status,
+  body: { ok: false, error },
+});
 
 /**
  * Run a token-authorised section import. Returns an HTTP status + JSON body
  * matching the push contract. Never throws — all failures become a result.
  */
-export async function runApiImport(input: ApiImportInput): Promise<ApiImportResult> {
+export async function runApiImport(
+  input: ApiImportInput,
+): Promise<ApiImportResult> {
   try {
     return await runApiImportInner(input);
   } catch (error) {
@@ -56,12 +76,15 @@ export async function runApiImport(input: ApiImportInput): Promise<ApiImportResu
   }
 }
 
-async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult> {
+async function runApiImportInner(
+  input: ApiImportInput,
+): Promise<ApiImportResult> {
   const property = input.property.trim().toUpperCase();
   const weekEnding = input.weekEnding.trim();
 
   if (!property) return fail(400, "property is required.");
-  if (!isWeekId(weekEnding)) return fail(400, "week_ending must be a valid date (YYYY-MM-DD).");
+  if (!isWeekId(weekEnding))
+    return fail(400, "week_ending must be a valid date (YYYY-MM-DD).");
   const meta = weekMeta(weekEnding);
   if (!meta) return fail(400, `invalid week_ending "${weekEnding}".`);
 
@@ -71,14 +94,20 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
   const sectionLabel = section.completionKey;
 
   const year = input.year ?? (section.needsYear ? meta.year : undefined);
-  if (year !== undefined && (!Number.isInteger(year) || year < 2000 || year > 2100)) {
+  if (
+    year !== undefined &&
+    (!Number.isInteger(year) || year < 2000 || year > 2100)
+  ) {
     return fail(400, "year must be a whole number between 2000 and 2100.");
   }
   if (section.needsYear && !year) {
     return fail(400, "a valid year is required for this section.");
   }
 
-  const prop = await prisma.property.findUnique({ where: { code: property }, select: { id: true } });
+  const prop = await prisma.property.findUnique({
+    where: { code: property },
+    select: { id: true },
+  });
   if (!prop) return fail(400, `unknown property "${property}".`);
 
   // Look up an existing report first — so a locked one is rejected (409) before
@@ -88,7 +117,10 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
     select: { id: true, status: true, propertyId: true },
   });
   if (existing && isLockedStatus(existing.status)) {
-    return fail(409, `report ${property} ${weekEnding} is ${existing.status.toLowerCase()} — reopen it to accept imports.`);
+    return fail(
+      409,
+      `report ${property} ${weekEnding} is ${existing.status.toLowerCase()} — reopen it to accept imports.`,
+    );
   }
 
   // Fast, exact path for known VHP CSV exports (no AI, no truncation) — e.g.
@@ -114,7 +146,10 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
   // Safety: never replace a populated section with nothing. If nothing was
   // parsed (bad file / parse miss), leave the existing data in place.
   if (rows.length === 0) {
-    return fail(422, "no rows could be extracted from the file — existing data left unchanged.");
+    return fail(
+      422,
+      "no rows could be extracted from the file — existing data left unchanged.",
+    );
   }
 
   // Create the week's DRAFT report now (only once we have rows to write).
@@ -125,7 +160,12 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
   let report = existing;
   if (!report) {
     report = await prisma.weeklyReport.upsert({
-      where: { propertyId_startDate: { propertyId: prop.id, startDate: meta.startDate } },
+      where: {
+        propertyId_startDate: {
+          propertyId: prop.id,
+          startDate: meta.startDate,
+        },
+      },
       create: {
         propertyId: prop.id,
         startDate: meta.startDate,
@@ -141,7 +181,10 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
     created = true;
     // A race could have let the other request finalise it between our checks.
     if (isLockedStatus(report.status)) {
-      return fail(409, `report ${property} ${weekEnding} is ${report.status.toLowerCase()} — reopen it to accept imports.`);
+      return fail(
+        409,
+        `report ${property} ${weekEnding} is ${report.status.toLowerCase()} — reopen it to accept imports.`,
+      );
     }
   }
 
@@ -154,14 +197,18 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
     platform: input.platform,
     actorUserId: null,
     source: "api",
-    originalFilename: input.file?.filename ?? input.source ?? `api:${section.id}`,
+    originalFilename:
+      input.file?.filename ?? input.source ?? `api:${section.id}`,
     periodLabel: weekEnding,
   });
 
   // Rows survived extraction but all failed the section's own validity filter
   // (e.g. segment rows with no name) — nothing was written, existing data kept.
   if (written === 0) {
-    return fail(422, "no valid rows found in the file — existing data left unchanged.");
+    return fail(
+      422,
+      "no valid rows found in the file — existing data left unchanged.",
+    );
   }
 
   await logAudit("weekly_api_import", `${property} ${weekEnding}`, {
@@ -185,6 +232,8 @@ async function runApiImportInner(input: ApiImportInput): Promise<ApiImportResult
       section: sectionLabel,
       written,
       created,
+      via,
+      source: input.source ?? null,
       message: `Section ${sectionLabel} updated`,
     },
   };

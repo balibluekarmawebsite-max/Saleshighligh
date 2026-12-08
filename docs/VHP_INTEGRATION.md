@@ -41,13 +41,13 @@ Content-Type: multipart/form-data
 
 ## 3. Request fields (multipart/form-data)
 
-| Field | Required | Example | Notes |
-|---|---|---|---|
-| `file` | ✅ | the CSV file | the VHP export. CSV or XLSX. Max 20 MB. |
-| `property` | ✅ | `BKDS` | one of `BKDS`, `BKDU`, `BKV` |
-| `section` | ✅ | `C` | `B` (Yearly Occupancy Report) or `C` (Reservation Report) — see §4. (`CANCEL` is reserved for the upcoming Cancellation Report.) |
-| `week_ending` | ✅ | `2026-10-08` | `YYYY-MM-DD`, the **Thursday** that ends the reporting week (see §6) |
-| `source` | optional | `vhp:reservation-by-creation-date` | free text, recorded in the audit log |
+| Field         | Required | Example                            | Notes                                                                                                                            |
+| ------------- | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `file`        | ✅       | the CSV file                       | the VHP export. CSV or XLSX. Max 20 MB.                                                                                          |
+| `property`    | ✅       | `BKDS`                             | one of `BKDS`, `BKDU`, `BKV`                                                                                                     |
+| `section`     | ✅       | `C`                                | `B` (Yearly Occupancy Report) or `C` (Reservation Report) — see §4. (`CANCEL` is reserved for the upcoming Cancellation Report.) |
+| `week_ending` | ✅       | `2026-10-08`                       | `YYYY-MM-DD`, the **Thursday** that ends the reporting week (see §6)                                                             |
+| `source`      | optional | `vhp:reservation-by-creation-date` | free text, recorded in the audit log                                                                                             |
 
 (There are also optional `year` and `platform` fields used by other sections;
 they are not needed for B or C.)
@@ -58,18 +58,18 @@ they are not needed for B or C.)
 
 The scraped-data feeds have canonical names (see `lib/scrape-sections.ts`):
 
-| Feed name | `section` | VHP report | Fills in the dashboard |
-|---|---|---|---|
-| **Yearly Occupancy Report** | `B` | Yearly Forecast Of Room Occupancy (actuals) | B · YTD Actual & Forecast — the **Actual** columns |
-| **Reservation Report** | `C` | Reservation By Creation Date (by booking agent) | C · Weekly Agent Production |
-| **Cancellation Report** | `CANCEL` | Cancelled reservations (per-line) | Daily Report — `daily_cancellations`. **Live:** POST the CSV to **`/api/daily/cancellation`** (not `/api/import` — see §11). |
-| **Occupancy Pickup Report** | `PICKUP` | Yearly Forecast Of Room Occupancy (daily snapshot) | Daily Report — `daily_pickup_snapshots` (occupancy on hand). **Live:** POST the CSV to **`/api/daily/pickup`** daily — see §12. |
+| Feed name                   | `section` | VHP report                                         | Fills in the dashboard                                                                                                          |
+| --------------------------- | --------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Yearly Occupancy Report** | `B`       | Yearly Forecast Of Room Occupancy (actuals)        | B · YTD Actual & Forecast — the **Actual** columns                                                                              |
+| **Reservation Report**      | `C`       | Reservation By Creation Date (by booking agent)    | C · Weekly Agent Production                                                                                                     |
+| **Cancellation Report**     | `CANCEL`  | Cancelled reservations (per-line)                  | Daily Report — `daily_cancellations`. **Live:** POST the CSV to **`/api/daily/cancellation`** (not `/api/import` — see §11).    |
+| **Occupancy Pickup Report** | `PICKUP`  | Yearly Forecast Of Room Occupancy (daily snapshot) | Daily Report — `daily_pickup_snapshots` (occupancy on hand). **Live:** POST the CSV to **`/api/daily/pickup`** daily — see §12. |
 
 ### Important: Section B is **actuals only**
 
 Section B has three sets of numbers: **Actual**, **Budget**, **Last Year**.
 
-- **Budget** is a *fixed yearly plan* entered by hand in the dashboard (stored
+- **Budget** is a _fixed yearly plan_ entered by hand in the dashboard (stored
   once per property + year and shared across every week). **The scraper must
   NOT send budget** — the push never touches it.
 - **Last Year** is also entered by hand and never touched by the push.
@@ -98,6 +98,7 @@ reads only its **monthly summary rows** (ignoring the daily grid):
 - **Room Revenue** → revenue per month (ADR is derived = revenue ÷ room-nights)
 
 Rules:
+
 - **Download it with "Show Revenue" ticked**, or the file has no revenue rows.
 - **The VHP "Month" selector is the start of the window** — this is what makes
   past months work. The 12 columns run from the selected month forward (e.g.
@@ -130,12 +131,12 @@ Section C rows.
 If instead you send a pre-made CSV (not the VHP export), the AI extractor expects
 one row per booking agent / source:
 
-| Meaning | Example header(s) | Example value |
-|---|---|---|
-| Agent / source name | `Reservation Name`, `Agent`, `Source` | `Booking.com`, `Expedia`, `Individual` |
-| Room nights | `RN`, `Room Nights` | `128` |
-| Revenue (gross, IDR) | `Revenue`, `Gross Revenue` | `356000000` |
-| Group (optional) | `Group` | `OTA` |
+| Meaning              | Example header(s)                     | Example value                          |
+| -------------------- | ------------------------------------- | -------------------------------------- |
+| Agent / source name  | `Reservation Name`, `Agent`, `Source` | `Booking.com`, `Expedia`, `Individual` |
+| Room nights          | `RN`, `Room Nights`                   | `128`                                  |
+| Revenue (gross, IDR) | `Revenue`, `Gross Revenue`            | `356000000`                            |
+| Group (optional)     | `Group`                               | `OTA`                                  |
 
 - Don't pre-compute ADR or percentages — the dashboard derives them.
 - Skip the totals row.
@@ -161,7 +162,9 @@ def current_week_ending(today=None):
 
 ```javascript
 function currentWeekEnding(today = new Date()) {
-  const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const d = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+  );
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - 4 + 7) % 7)); // 4 = Thursday
   return d.toISOString().slice(0, 10);
 }
@@ -185,25 +188,36 @@ push of the new week auto-creates its DRAFT report.
   "section": "C",
   "written": 7,
   "created": false,
+  "via": "vhp",
+  "source": "vhp:reservation-by-creation-date",
   "message": "Section C updated"
 }
 ```
 
 - `written` = rows written (B: months; C: segments).
 - `created` = `true` if this call created the week's report.
+- `via` = which parser handled the file: **`"vhp"`** = the exact deterministic
+  parser (recommended — reads the whole file, no truncation); **`"ai"`** = the
+  Groq fallback (used when the layout isn't recognised; it truncates large
+  inputs and approximates). **A scraper should assert `via === "vhp"`** for the
+  CSV sections (B/C) and treat an unexpected `"ai"` as a format mismatch to
+  investigate — not a clean import.
+- `source` = the `source` field you sent, echoed back for log/trace
+  correlation (`null` if you sent none). Use a distinct tag per scraper (e.g.
+  `vhp:yearly-forecast` vs `scraperv2:yearly-forecast`) to tell uploads apart.
 
 ### Errors
 
-| Status | Body `error` | Meaning | Scraper should… |
-|---|---|---|---|
-| 400 | field message | missing/invalid `property`/`section`/`week_ending`/`file` | fix the request; don't retry unchanged |
-| 401 | `invalid token` | bad/missing token | fix the token; don't retry |
-| 409 | `…is approved/locked…` | that week's report was finalised in the dashboard | skip; a human must reopen it |
-| 422 | `no rows…` / `no valid rows…` | the file had nothing the extractor could use | log + alert; **existing data is left unchanged** |
-| 413 | `request body is too large` | file/body over the limit | shrink the export |
-| 429 | too many requests | rate limited (60/min per IP) | back off and retry |
-| 500 / 502 / 503 | message | server / AI / config problem | retry with backoff (see §8) |
-| 501 | AI not configured | server missing its AI key | alert the dashboard owner |
+| Status          | Body `error`                  | Meaning                                                   | Scraper should…                                  |
+| --------------- | ----------------------------- | --------------------------------------------------------- | ------------------------------------------------ |
+| 400             | field message                 | missing/invalid `property`/`section`/`week_ending`/`file` | fix the request; don't retry unchanged           |
+| 401             | `invalid token`               | bad/missing token                                         | fix the token; don't retry                       |
+| 409             | `…is approved/locked…`        | that week's report was finalised in the dashboard         | skip; a human must reopen it                     |
+| 422             | `no rows…` / `no valid rows…` | the file had nothing the extractor could use              | log + alert; **existing data is left unchanged** |
+| 413             | `request body is too large`   | file/body over the limit                                  | shrink the export                                |
+| 429             | too many requests             | rate limited (60/min per IP)                              | back off and retry                               |
+| 500 / 502 / 503 | message                       | server / AI / config problem                              | retry with backoff (see §8)                      |
+| 501             | AI not configured             | server missing its AI key                                 | alert the dashboard owner                        |
 
 A non-200 never partially writes — the section is either fully updated or left
 exactly as it was.
@@ -218,7 +232,7 @@ exactly as it was.
 - **Idempotent:** re-posting the same `(property, section, week_ending)` just
   re-applies that section, so a retry after a timeout is safe.
 - **Suggested cadence:**
-  - Section **B** (yearly forecast): daily, posting the *current* week each run
+  - Section **B** (yearly forecast): daily, posting the _current_ week each run
     (`week_ending = current_week_ending()`), with VHP's Month set to the current
     month, per property. On demand, set VHP's Month selector to a past month to
     backfill it (January = the whole year).
@@ -342,8 +356,13 @@ nights — don't filter them out in the scraper.
 **Success** → `200`:
 
 ```json
-{ "ok": true, "property": "BKDU", "cancelDates": ["2026-10-18"], "written": 11,
-  "message": "Cancellation Report stored — 11 line(s) across 1 cancel date(s)." }
+{
+  "ok": true,
+  "property": "BKDU",
+  "cancelDates": ["2026-10-18"],
+  "written": 11,
+  "message": "Cancellation Report stored — 11 line(s) across 1 cancel date(s)."
+}
 ```
 
 Errors mirror §7: `401` bad token, `400` missing property/file, `422` the file
@@ -360,9 +379,19 @@ curl -H "Authorization: Bearer <IMPORT_API_TOKEN>" \
 ```
 
 ```json
-{ "ok": true, "property": "BKDU",
+{
+  "ok": true,
+  "property": "BKDU",
   "totals": { "lines": 11, "roomNights": 46, "sameDayRoomNights": 2 },
-  "byDate": [ { "cancelDate": "2026-10-18", "lines": 11, "roomNights": 46, "sameDayRoomNights": 2 } ] }
+  "byDate": [
+    {
+      "cancelDate": "2026-10-18",
+      "lines": 11,
+      "roomNights": 46,
+      "sameDayRoomNights": 2
+    }
+  ]
+}
 ```
 
 Each successful push is also recorded in the dashboard **Activity log**
@@ -371,7 +400,7 @@ Each successful push is also recorded in the dashboard **Activity log**
 ## 12. Occupancy Pickup Report (daily feed)
 
 The **Occupancy Pickup Report** (`PICKUP`) is the backbone of the Daily Report:
-it's the **same VHP export as Section B** — *Yearly Forecast Of Room Occupancy* —
+it's the **same VHP export as Section B** — _Yearly Forecast Of Room Occupancy_ —
 but captured **once a day**. Each day's reading is a snapshot of the rooms (and
 revenue) on the books for every forward stay month; comparing snapshots day over
 day gives **occupancy on hand**, **pickup per day** and **pace vs last year**
@@ -393,9 +422,9 @@ source=vhp:pickup                 (optional, for logs)
 file=@yearly-occupancy.csv
 ```
 
-- Post the VHP *Yearly Forecast Of Room Occupancy* CSV **as-is** — the same file
+- Post the VHP _Yearly Forecast Of Room Occupancy_ CSV **as-is** — the same file
   Section B uses (the `Date` header with the 12 month columns, the `Room
-  Occupied` and `Saleable Rooms` rows, and the `Period` / `Room Revenue`
+Occupied` and `Saleable Rooms` rows, and the `Period` / `Room Revenue`
   blocks). Only those summary rows are read; the daily grid at the top is
   ignored. `Saleable Rooms` is the occupancy-% denominator (occ on hand =
   room nights ÷ saleable); it's optional but normally present.
@@ -414,8 +443,8 @@ file=@yearly-occupancy.csv
 ### Generate it with the month selector = current month (year-ahead window)
 
 The Daily Report shows occupancy **a year ahead** of the snapshot month (an
-October 2026 view runs Oct 2026 → Sep 2027). The VHP *Yearly Forecast Of Room
-Occupancy* export is a **12-month window that starts at the month you select**,
+October 2026 view runs Oct 2026 → Sep 2027). The VHP _Yearly Forecast Of Room
+Occupancy_ export is a **12-month window that starts at the month you select**,
 so generate the **daily pickup** file with VHP's **Month selector set to the
 CURRENT month** — e.g. in October select October, and the file covers
 Oct 2026 → Sep 2027 in one pull. The dashboard rolls the later columns into the
@@ -444,10 +473,14 @@ year-ahead window automatically — no further change needed.
 **Success** → `200`:
 
 ```json
-{ "ok": true, "property": "BKDU", "snapshotDate": "2026-10-20",
+{
+  "ok": true,
+  "property": "BKDU",
+  "snapshotDate": "2026-10-20",
   "stayMonths": ["2026-10", "2026-11", "2026-12", "2027-01", "...", "2027-09"],
   "written": 12,
-  "message": "Occupancy Pickup stored — 12 stay-month(s) as of 2026-10-20." }
+  "message": "Occupancy Pickup stored — 12 stay-month(s) as of 2026-10-20."
+}
 ```
 
 Errors mirror §7: `401` bad token, `400` missing property / bad `snapshotDate`,
@@ -468,12 +501,28 @@ curl -H "Authorization: Bearer <IMPORT_API_TOKEN>" \
 ```
 
 ```json
-{ "ok": true, "property": "BKDU", "latestSnapshot": "2026-10-20",
+{
+  "ok": true,
+  "property": "BKDU",
+  "latestSnapshot": "2026-10-20",
   "snapshots": [
-    { "snapshotDate": "2026-10-20", "totalRoomNights": 1389, "totalRevenue": 3721248379,
+    {
+      "snapshotDate": "2026-10-20",
+      "totalRoomNights": 1389,
+      "totalRevenue": 3721248379,
       "stayMonths": [
-        { "stayMonth": "2026-10", "roomNights": 393, "saleableRooms": 465, "occPct": 84.52, "revenue": 854634373 },
-        "..." ] } ] }
+        {
+          "stayMonth": "2026-10",
+          "roomNights": 393,
+          "saleableRooms": 465,
+          "occPct": 84.52,
+          "revenue": 854634373
+        },
+        "..."
+      ]
+    }
+  ]
+}
 ```
 
 Each successful push is also recorded in the dashboard **Activity log**
@@ -520,7 +569,7 @@ Content-Type: application/json
   the booking's `createdDate`, and — only if it was cancelled — its `cancelDate`.
   The dashboard aggregates by agent (room nights = Night × Room Quantity) and
   **excludes same-day book-and-cancel reservations** (where `createdDate ===
-  cancelDate`) — a wash that is not counted. A reservation cancelled on a *later*
+cancelDate`) — a wash that is not counted. A reservation cancelled on a _later_
   day still counts as pickup for the day it was created. Don't pre-group and
   don't pre-filter cancels; the dashboard does both. (If you genuinely can't send
   dates, set `"sameDayCancelled": true` on the washed rows instead.)
@@ -564,12 +613,12 @@ Content-Type: application/json
 Same schedule as the pickup/cancellation pulls (once a day, before the 07:00
 WITA email):
 
-| Pull | Endpoint | Sends |
-|---|---|---|
-| Yearly Occupancy (Month = current) | `/api/daily/pickup` | occupancy on hand (§12 of this doc / the pickup feed) |
-| Cancellations | `/api/daily/cancellation` | cancelled lines (agent, dates, RN) |
-| **Reservation** | **`/api/daily/reservation`** | **pickup-by-agent + arrivals** |
-| **Room Departure** | **`/api/daily/departure`** | **departures** |
+| Pull                               | Endpoint                     | Sends                                                 |
+| ---------------------------------- | ---------------------------- | ----------------------------------------------------- |
+| Yearly Occupancy (Month = current) | `/api/daily/pickup`          | occupancy on hand (§12 of this doc / the pickup feed) |
+| Cancellations                      | `/api/daily/cancellation`    | cancelled lines (agent, dates, RN)                    |
+| **Reservation**                    | **`/api/daily/reservation`** | **pickup-by-agent + arrivals**                        |
+| **Room Departure**                 | **`/api/daily/departure`**   | **departures**                                        |
 
 `reservations` is optional everywhere; `roomNights` / `rooms` are required
 integers. Verify a push with `GET /api/daily/reservation?property=BKV` or
