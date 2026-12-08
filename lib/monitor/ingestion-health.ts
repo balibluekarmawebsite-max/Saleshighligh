@@ -20,14 +20,27 @@ import {
   classifyDailyFeed,
   gapKey,
   isGap,
+  isSnapshotStale,
   relativeAge,
   type FeedStatus,
 } from "@/lib/monitor/health-logic";
-import { DAILY_FEEDS, DAILY_FEED_ACTIONS, dailyExpectedByHour, type DailyFeedKey } from "@/lib/monitor/feeds";
-import { getRecentCheckRuns, type ScraperCheckRunView } from "@/lib/monitor/runs";
+import {
+  DAILY_FEEDS,
+  DAILY_FEED_ACTIONS,
+  dailyExpectedByHour,
+  type DailyFeedKey,
+} from "@/lib/monitor/feeds";
+import {
+  getRecentCheckRuns,
+  type ScraperCheckRunView,
+} from "@/lib/monitor/runs";
 import { prisma } from "@/lib/prisma";
 import { isAdsSyncConfigured } from "@/lib/weekly/ads-sync";
-import { getRecentScrapeJobs, isScrapeQueueConfigured, type ScrapeJobView } from "@/lib/weekly/jobs";
+import {
+  getRecentScrapeJobs,
+  isScrapeQueueConfigured,
+  type ScrapeJobView,
+} from "@/lib/weekly/jobs";
 import { isMetricoolConfigured } from "@/lib/weekly/metricool";
 import { getPollerHeartbeat } from "@/lib/weekly/poller-heartbeat";
 import { currentWeekId } from "@/lib/weekly/week";
@@ -97,8 +110,11 @@ export interface ScraperHealth {
 }
 
 const asObj = (v: unknown): Record<string, unknown> =>
-  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  v && typeof v === "object" && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : {};
+const asNum = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
 const asStrArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
@@ -112,7 +128,14 @@ function parseWeekly(
   };
   const currentWeek = currentWeekId();
   if (!row) {
-    return { configured, lastRunAt: null, lastRunWeek: null, currentWeek, coversCurrentWeek: false, perProperty: [] };
+    return {
+      configured,
+      lastRunAt: null,
+      lastRunWeek: null,
+      currentWeek,
+      coversCurrentWeek: false,
+      perProperty: [],
+    };
   }
   const detail = asObj(row.detail);
   const results = Array.isArray(detail.results) ? detail.results : [];
@@ -141,30 +164,39 @@ function parseWeekly(
  * Assemble the full scraper-health snapshot. `nowMs` is injectable so the
  * scheduled check and the page agree on "today" and ages.
  */
-export async function getScraperHealth(nowMs: number = Date.now()): Promise<ScraperHealth> {
+export async function getScraperHealth(
+  nowMs: number = Date.now(),
+): Promise<ScraperHealth> {
   noStore();
   const todayWita = witaDateIso(nowMs, 0);
   const yesterdayWita = witaDateIso(nowMs, -1);
   const expectByHour = dailyExpectedByHour();
   const expectedArrived = witaHour(nowMs) >= expectByHour;
 
-  const [props, auditRows, snapMax, weeklyRow, recentJobs, recentRuns] = await Promise.all([
-    prisma.property.findMany({ select: { id: true, code: true, name: true }, orderBy: { code: "asc" } }),
-    prisma.auditLog.findMany({
-      where: { action: { in: DAILY_FEED_ACTIONS } },
-      select: { action: true, entity: true, createdAt: true, detail: true },
-      orderBy: { createdAt: "desc" },
-      take: 400,
-    }),
-    prisma.dailyPickupSnapshot.groupBy({ by: ["propertyId"], _max: { snapshotDate: true } }),
-    prisma.auditLog.findFirst({
-      where: { action: "weekly_auto_sync" },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true, entity: true, detail: true },
-    }),
-    getRecentScrapeJobs(20),
-    getRecentCheckRuns(10),
-  ]);
+  const [props, auditRows, snapMax, weeklyRow, recentJobs, recentRuns] =
+    await Promise.all([
+      prisma.property.findMany({
+        select: { id: true, code: true, name: true },
+        orderBy: { code: "asc" },
+      }),
+      prisma.auditLog.findMany({
+        where: { action: { in: DAILY_FEED_ACTIONS } },
+        select: { action: true, entity: true, createdAt: true, detail: true },
+        orderBy: { createdAt: "desc" },
+        take: 400,
+      }),
+      prisma.dailyPickupSnapshot.groupBy({
+        by: ["propertyId"],
+        _max: { snapshotDate: true },
+      }),
+      prisma.auditLog.findFirst({
+        where: { action: "weekly_auto_sync" },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true, entity: true, detail: true },
+      }),
+      getRecentScrapeJobs(20),
+      getRecentCheckRuns(10),
+    ]);
 
   // Latest successful push per (property code, feed action). Rows are desc by
   // createdAt, so the first time we see a key is its most recent push.
@@ -179,7 +211,8 @@ export async function getScraperHealth(nowMs: number = Date.now()): Promise<Scra
   }
 
   const snapByProp = new Map<string, Date | null>();
-  for (const s of snapMax) snapByProp.set(s.propertyId, s._max.snapshotDate ?? null);
+  for (const s of snapMax)
+    snapByProp.set(s.propertyId, s._max.snapshotDate ?? null);
 
   const dailyFeeds: DailyFeedHealth[] = [];
   const freshness: PropertyDataFreshness[] = [];
@@ -187,11 +220,38 @@ export async function getScraperHealth(nowMs: number = Date.now()): Promise<Scra
   const criticalGapKeys: string[] = [];
 
   for (const p of props) {
+    // Newest stored occupancy snapshot for this property — the DATA signal the
+    // push-arrival status can't see (a stale/duplicate push still logs a fresh
+    // success). Computed once; used by the occupancy feed and by `freshness`.
+    const latestSnap = snapByProp.get(p.id) ?? null;
+    const latestSnapshotDate = latestSnap
+      ? latestSnap.toISOString().slice(0, 10)
+      : null;
+
     for (const feed of DAILY_FEEDS) {
-      const lp = latestPush.get(`${p.code.toUpperCase()}|${feed.auditAction}`) ?? null;
+      const lp =
+        latestPush.get(`${p.code.toUpperCase()}|${feed.auditAction}`) ?? null;
       const lastPushMs = lp ? lp.at.getTime() : null;
-      const lastPushWitaDate = lastPushMs != null ? witaDateIso(lastPushMs, 0) : null;
-      const status = classifyDailyFeed(lastPushWitaDate, todayWita, expectedArrived);
+      const lastPushWitaDate =
+        lastPushMs != null ? witaDateIso(lastPushMs, 0) : null;
+      const pushStatus = classifyDailyFeed(
+        lastPushWitaDate,
+        todayWita,
+        expectedArrived,
+      );
+      // The occupancy feed is backed by stored snapshots, so it is unhealthy when
+      // the newest snapshot hasn't advanced to yesterday EVEN IF a push arrived
+      // today (a stale/duplicate file, or a clock-skew overwrite). Fold that into
+      // the status so a frozen feed reaches the gap → alert → auto-recover path.
+      // A genuine push gap (stale/missing) still wins, keeping the status truthful.
+      const dataStale =
+        feed.key === "occupancy" &&
+        isSnapshotStale(latestSnapshotDate, yesterdayWita, expectedArrived);
+      const status: FeedStatus = isGap(pushStatus)
+        ? pushStatus
+        : dataStale
+          ? "stale"
+          : pushStatus;
       const key = gapKey(p.code, feed.key, todayWita);
       if (isGap(status)) {
         openGapKeys.push(key);
@@ -204,7 +264,8 @@ export async function getScraperHealth(nowMs: number = Date.now()): Promise<Scra
         feedLabel: feed.label,
         critical: feed.critical,
         status,
-        lastPushAt: lastPushMs != null ? new Date(lastPushMs).toISOString() : null,
+        lastPushAt:
+          lastPushMs != null ? new Date(lastPushMs).toISOString() : null,
         lastPushWitaDate,
         lastPushAgeLabel: relativeAge(lastPushMs, nowMs),
         lastRows: lp?.rows ?? null,
@@ -212,13 +273,12 @@ export async function getScraperHealth(nowMs: number = Date.now()): Promise<Scra
       });
     }
 
-    const latestSnap = snapByProp.get(p.id) ?? null;
-    const latestSnapshotDate = latestSnap ? latestSnap.toISOString().slice(0, 10) : null;
     freshness.push({
       property: p.code,
       latestSnapshotDate,
       expectedDate: yesterdayWita,
-      dataCurrent: latestSnapshotDate != null && latestSnapshotDate >= yesterdayWita,
+      dataCurrent:
+        latestSnapshotDate != null && latestSnapshotDate >= yesterdayWita,
     });
   }
 

@@ -11,8 +11,15 @@ import { isSmtpConfigured, sendMail } from "@/lib/daily/mailer";
 import { getDailyRecipientEmails } from "@/lib/daily/recipients";
 import { DAILY_FEEDS } from "@/lib/monitor/feeds";
 import { diffNewGaps, isGap, parseGapKey } from "@/lib/monitor/health-logic";
-import { getScraperHealth, type ScraperHealth } from "@/lib/monitor/ingestion-health";
-import { enqueueDailyRescrape, isAutoRecoverEnabled, type RescrapeOutcome } from "@/lib/monitor/rescrape";
+import {
+  getScraperHealth,
+  type ScraperHealth,
+} from "@/lib/monitor/ingestion-health";
+import {
+  enqueueDailyRescrape,
+  isAutoRecoverEnabled,
+  type RescrapeOutcome,
+} from "@/lib/monitor/rescrape";
 import { getAlertedGapKeysForDate, recordCheckRun } from "@/lib/monitor/runs";
 
 export interface ScraperCheckOutcome {
@@ -33,11 +40,17 @@ const TEAL = "#0F4C5C";
 const GOLD = "#C9A227";
 const RED = "#B91C1C";
 
-const feedCritical = (key: string): boolean => DAILY_FEEDS.find((f) => f.key === key)?.critical ?? false;
+const feedCritical = (key: string): boolean =>
+  DAILY_FEEDS.find((f) => f.key === key)?.critical ?? false;
 
 /** Base URL for a link into the app, when configured. */
 function appBase(): string {
-  return (process.env.NEXTAUTH_URL || process.env.AUTH_URL || process.env.APP_URL || "").replace(/\/+$/, "");
+  return (
+    process.env.NEXTAUTH_URL ||
+    process.env.AUTH_URL ||
+    process.env.APP_URL ||
+    ""
+  ).replace(/\/+$/, "");
 }
 
 interface AlertEmail {
@@ -47,7 +60,11 @@ interface AlertEmail {
 }
 
 /** Build the alert email from the current health + the gap keys that triggered it. */
-function buildAlertEmail(health: ScraperHealth, triggerGaps: string[], recovered: RescrapeOutcome[]): AlertEmail {
+function buildAlertEmail(
+  health: ScraperHealth,
+  triggerGaps: string[],
+  recovered: RescrapeOutcome[],
+): AlertEmail {
   // All currently-open gap feeds (not just the new ones) — the full problem set.
   const gapFeeds = health.dailyFeeds.filter((f) => isGap(f.status));
   const n = triggerGaps.length;
@@ -56,9 +73,13 @@ function buildAlertEmail(health: ScraperHealth, triggerGaps: string[], recovered
     return p ? feedCritical(p.feed) : false;
   }).length;
 
-  const subject = `⚠️ Scraper alert — ${n} feed${n === 1 ? "" : "s"} missing · BK Daily (${health.todayWita})`;
+  const subject = `⚠️ Scraper alert — ${n} feed${n === 1 ? "" : "s"} missing or stale · BK Daily (${health.todayWita})`;
 
-  const queuedCodes = [...new Set(recovered.filter((r) => r.jobId).map((r) => r.key.split(":")[0]))];
+  const queuedCodes = [
+    ...new Set(
+      recovered.filter((r) => r.jobId).map((r) => r.key.split(":")[0]),
+    ),
+  ];
   const recoveryLine = queuedCodes.length
     ? `A re-pull was automatically queued for: ${queuedCodes.join(", ")}. The office-PC scraper will pick it up on its next poll.`
     : isAutoRecoverEnabled()
@@ -68,17 +89,30 @@ function buildAlertEmail(health: ScraperHealth, triggerGaps: string[], recovered
   const base = appBase();
   const link = base ? `${base}/admin/scraper` : null;
 
+  // For a snapshot-backed feed flagged because its DATA stopped advancing (a push
+  // still arrived today), spell out the date the stored data is stuck at.
+  const staleNote = (f: ScraperHealth["dailyFeeds"][number]): string => {
+    if (f.feed !== "occupancy") return "";
+    const fr = health.freshness.find((x) => x.property === f.property);
+    return fr && !fr.dataCurrent
+      ? ` · data stuck at ${fr.latestSnapshotDate ?? "no data"}`
+      : "";
+  };
+
   // ── Plain text ───────────────────────────────────────────────────────────
   const textRows = gapFeeds
-    .map((f) => `  • ${f.property} — ${f.feedLabel}${f.critical ? " (critical)" : ""}: last received ${f.lastPushAgeLabel}`)
+    .map(
+      (f) =>
+        `  • ${f.property} — ${f.feedLabel}${f.critical ? " (critical)" : ""}: last received ${f.lastPushAgeLabel}${staleNote(f)}`,
+    )
     .join("\n");
   const text = [
     `Scraper health alert — ${health.todayWita}`,
     "",
-    `${n} data feed${n === 1 ? "" : "s"} did not arrive for today${criticalCount ? ` (${criticalCount} critical)` : ""}.`,
-    `The morning VHP pull is expected by ~07:00 WITA.`,
+    `${n} data feed${n === 1 ? "" : "s"} missing or stale for today${criticalCount ? ` (${criticalCount} critical)` : ""}.`,
+    `The morning VHP pull is expected by ~07:00 WITA. "Stale" means a push arrived but the stored data did not advance.`,
     "",
-    "Missing feeds:",
+    "Feeds needing attention:",
     textRows || "  (none)",
     "",
     recoveryLine,
@@ -104,12 +138,13 @@ function buildAlertEmail(health: ScraperHealth, triggerGaps: string[], recovered
   const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:640px;margin:0 auto;color:#111;">
     <div style="background:${TEAL};color:#fff;padding:16px 20px;border-radius:8px 8px 0 0;">
       <div style="font-size:18px;font-weight:700;">⚠️ Scraper health alert</div>
-      <div style="font-size:13px;opacity:.85;margin-top:2px;">${health.todayWita} · ${n} feed${n === 1 ? "" : "s"} missing${criticalCount ? ` · ${criticalCount} critical` : ""}</div>
+      <div style="font-size:13px;opacity:.85;margin-top:2px;">${health.todayWita} · ${n} feed${n === 1 ? "" : "s"} missing or stale${criticalCount ? ` · ${criticalCount} critical` : ""}</div>
     </div>
     <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:20px;">
       <p style="margin:0 0 14px;font-size:14px;line-height:1.5;">
         The daily VHP pull is expected by about <strong>07:00 WITA</strong>. The feed${n === 1 ? "" : "s"} below
-        have not arrived for <strong>${health.todayWita}</strong>:
+        ${n === 1 ? "is" : "are"} <strong>missing or stale</strong> for <strong>${health.todayWita}</strong>
+        (“stale” = a push arrived but the stored data did not advance):
       </p>
       <table style="border-collapse:collapse;width:100%;font-size:14px;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;">
         <thead>
@@ -139,7 +174,8 @@ async function sendScraperAlert(
 ): Promise<{ sent: boolean; error: string | null }> {
   if (!isSmtpConfigured()) return { sent: false, error: "SMTP not configured" };
   const to = await getDailyRecipientEmails();
-  if (to.length === 0) return { sent: false, error: "no recipients configured" };
+  if (to.length === 0)
+    return { sent: false, error: "no recipients configured" };
 
   const { subject, html, text } = buildAlertEmail(health, newGaps, recovered);
   try {
@@ -152,7 +188,9 @@ async function sendScraperAlert(
     return { sent: true, error: null };
   } catch (e) {
     const error = e instanceof Error ? e.message : "send failed";
-    await logAudit("scraper_alert", "(failed)", { error, gaps: newGaps }).catch(() => {});
+    await logAudit("scraper_alert", "(failed)", { error, gaps: newGaps }).catch(
+      () => {},
+    );
     return { sent: false, error };
   }
 }
@@ -162,7 +200,11 @@ async function sendScraperAlert(
  * the env default (used by the manual admin action). `nowMs` is injectable.
  */
 export async function runScraperCheck(
-  opts: { trigger?: "cron" | "manual"; autoRecover?: boolean; nowMs?: number } = {},
+  opts: {
+    trigger?: "cron" | "manual";
+    autoRecover?: boolean;
+    nowMs?: number;
+  } = {},
 ): Promise<ScraperCheckOutcome> {
   const nowMs = opts.nowMs ?? Date.now();
   const trigger = opts.trigger ?? "cron";
@@ -186,7 +228,9 @@ export async function runScraperCheck(
     for (const k of openGapKeys) {
       const p = parseGapKey(k);
       if (!p) continue;
-      recovered.push(await enqueueDailyRescrape(p.property, yesterdayWita, p.feed));
+      recovered.push(
+        await enqueueDailyRescrape(p.property, yesterdayWita, p.feed),
+      );
     }
   }
 

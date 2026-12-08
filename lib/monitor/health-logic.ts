@@ -40,20 +40,50 @@ export function isGap(status: FeedStatus): boolean {
   return status === "stale" || status === "missing";
 }
 
+/**
+ * True when a snapshot-backed feed's stored DATA has not advanced to "yesterday"
+ * (WITA), even though we're past the morning cutoff — i.e. the data is stale even
+ * if a push "arrived" today. `latestSnapshotDate` is the newest stored snapshot
+ * (yyyy-mm-dd) or null (no data at all). Pure: all dates are passed in.
+ *
+ * This is the one signal the push-arrival status (classifyDailyFeed) cannot see:
+ * a scraper that keeps POSTing a stale/duplicate file — or a clock-skew overwrite
+ * — logs a fresh success every morning yet never moves the stored date forward.
+ * Folding it into the feed status lets a frozen feed reach the gap → alert →
+ * auto-recover path instead of silently reading "ok".
+ */
+export function isSnapshotStale(
+  latestSnapshotDate: string | null,
+  yesterdayWita: string,
+  expectedArrived = true,
+): boolean {
+  if (!expectedArrived) return false; // too early to judge (mirrors "pending")
+  return latestSnapshotDate == null || latestSnapshotDate < yesterdayWita;
+}
+
 /** Stable key for one gap, used for de-duplication and re-scrape idempotency. */
-export function gapKey(propertyCode: string, feed: DailyFeedKey, dateWita: string): string {
+export function gapKey(
+  propertyCode: string,
+  feed: DailyFeedKey,
+  dateWita: string,
+): string {
   return `${propertyCode.toUpperCase()}:${feed}:${dateWita}`;
 }
 
 /** Parse a gap key back into its parts (null if malformed). */
-export function parseGapKey(key: string): { property: string; feed: string; date: string } | null {
+export function parseGapKey(
+  key: string,
+): { property: string; feed: string; date: string } | null {
   const parts = key.split(":");
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return null;
   return { property: parts[0], feed: parts[1], date: parts[2] };
 }
 
 /** Gaps present now that were NOT in the previous run's open set (what to alert on). */
-export function diffNewGaps(currentOpen: string[], priorOpen: string[]): string[] {
+export function diffNewGaps(
+  currentOpen: string[],
+  priorOpen: string[],
+): string[] {
   const prior = new Set(priorOpen);
   return currentOpen.filter((k) => !prior.has(k));
 }
@@ -67,8 +97,20 @@ export function buildDailyRescrapeInput(
   propertyCode: string,
   dateIso: string,
   feed: string | null = null,
-): { property: string; section: "D"; start: string; end: string; feed: string | null } {
-  return { property: propertyCode.toUpperCase(), section: "D", start: dateIso, end: dateIso, feed };
+): {
+  property: string;
+  section: "D";
+  start: string;
+  end: string;
+  feed: string | null;
+} {
+  return {
+    property: propertyCode.toUpperCase(),
+    section: "D",
+    start: dateIso,
+    end: dateIso,
+    feed,
+  };
 }
 
 /**

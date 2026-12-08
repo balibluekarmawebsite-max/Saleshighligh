@@ -31,8 +31,17 @@ queued VHP Section B/C scrape jobs — shown on the page from the last
 A feed is a **gap** when no successful push landed for today (WITA) **and** we're
 past the morning cutoff (`SCRAPER_EXPECT_BY_HOUR`, default **08:00 WITA**). Before
 the cutoff a not-yet-arrived feed shows as **pending**, not a gap — so an early or
-manual check can't mistake "not pulled yet" for "failed". Occupancy also shows a
-data-freshness line: the latest stored snapshot date vs. yesterday.
+manual check can't mistake "not pulled yet" for "failed".
+
+**Occupancy also gaps on stale _data_, not only a missing push.** The Occupancy
+feed is backed by stored snapshots, so it is additionally flagged **stale** when
+its newest stored snapshot has not advanced to **yesterday** (WITA) — even if a
+push still arrived today. This catches the silent case where the scraper keeps
+POSTing a stale/duplicate file, or a clock-skew overwrite keeps re-stamping the
+same date: the push log looks healthy, but the stored data is frozen. A stale
+occupancy feed raises the **same gap** as a missing one, so it drives the alert
+email and (when `SCRAPER_AUTO_RECOVER` is on) the auto re-pull. The page still
+shows the explicit latest-snapshot-date line per property.
 
 ---
 

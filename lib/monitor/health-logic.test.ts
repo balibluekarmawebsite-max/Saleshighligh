@@ -6,6 +6,7 @@ import {
   diffNewGaps,
   gapKey,
   isGap,
+  isSnapshotStale,
   parseGapKey,
   relativeAge,
 } from "@/lib/monitor/health-logic";
@@ -30,7 +31,9 @@ describe("classifyDailyFeed", () => {
   it("is pending (not a gap) before the morning cutoff when nothing arrived yet", () => {
     // expectedArrived=false → too early to call a no-show a failure.
     expect(classifyDailyFeed(null, "2026-11-10", false)).toBe("pending");
-    expect(classifyDailyFeed("2026-11-09", "2026-11-10", false)).toBe("pending");
+    expect(classifyDailyFeed("2026-11-09", "2026-11-10", false)).toBe(
+      "pending",
+    );
   });
 
   it("is still ok before the cutoff once today's push has landed", () => {
@@ -45,11 +48,39 @@ describe("classifyDailyFeed", () => {
   });
 });
 
+describe("isSnapshotStale", () => {
+  it("is false when the newest snapshot is yesterday (data is current)", () => {
+    expect(isSnapshotStale("2026-12-07", "2026-12-07")).toBe(false);
+  });
+
+  it("is false when the newest snapshot is ahead of yesterday", () => {
+    expect(isSnapshotStale("2026-12-08", "2026-12-07")).toBe(false);
+  });
+
+  it("is true when the newest snapshot is behind yesterday (frozen data, even if a push arrived)", () => {
+    // The Dec-8 symptom: latest snapshot 2026-12-05, yesterday 2026-12-07.
+    expect(isSnapshotStale("2026-12-05", "2026-12-07")).toBe(true);
+  });
+
+  it("is true when there is no snapshot at all", () => {
+    expect(isSnapshotStale(null, "2026-12-07")).toBe(true);
+  });
+
+  it("is false before the morning cutoff regardless of the snapshot (mirrors pending)", () => {
+    expect(isSnapshotStale("2026-12-05", "2026-12-07", false)).toBe(false);
+    expect(isSnapshotStale(null, "2026-12-07", false)).toBe(false);
+  });
+});
+
 describe("gapKey / parseGapKey", () => {
   it("builds a stable upper-cased key and round-trips", () => {
     const k = gapKey("bkds", "occupancy", "2026-11-10");
     expect(k).toBe("BKDS:occupancy:2026-11-10");
-    expect(parseGapKey(k)).toEqual({ property: "BKDS", feed: "occupancy", date: "2026-11-10" });
+    expect(parseGapKey(k)).toEqual({
+      property: "BKDS",
+      feed: "occupancy",
+      date: "2026-11-10",
+    });
   });
 
   it("returns null for a malformed key", () => {
@@ -60,9 +91,14 @@ describe("gapKey / parseGapKey", () => {
 
 describe("diffNewGaps", () => {
   it("returns only gaps not present in the prior run", () => {
-    const current = ["BKDS:occupancy:2026-11-10", "BKDU:reservation:2026-11-10"];
+    const current = [
+      "BKDS:occupancy:2026-11-10",
+      "BKDU:reservation:2026-11-10",
+    ];
     const prior = ["BKDS:occupancy:2026-11-10"];
-    expect(diffNewGaps(current, prior)).toEqual(["BKDU:reservation:2026-11-10"]);
+    expect(diffNewGaps(current, prior)).toEqual([
+      "BKDU:reservation:2026-11-10",
+    ]);
   });
 
   it("treats every gap as new when there is no prior run", () => {
@@ -72,7 +108,12 @@ describe("diffNewGaps", () => {
 
   it("returns nothing when all current gaps were already open", () => {
     const current = ["BKDS:occupancy:2026-11-10"];
-    expect(diffNewGaps(current, ["BKDS:occupancy:2026-11-10", "BKDU:reservation:2026-11-10"])).toEqual([]);
+    expect(
+      diffNewGaps(current, [
+        "BKDS:occupancy:2026-11-10",
+        "BKDU:reservation:2026-11-10",
+      ]),
+    ).toEqual([]);
   });
 });
 

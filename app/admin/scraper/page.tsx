@@ -1,4 +1,7 @@
-import { RescrapeButton, RunCheckButton } from "@/components/monitor/scraper-actions";
+import {
+  RescrapeButton,
+  RunCheckButton,
+} from "@/components/monitor/scraper-actions";
 import { getCurrentUser, isAdmin } from "@/lib/auth-helpers";
 import { isSmtpConfigured } from "@/lib/daily/mailer";
 import { DAILY_FEEDS } from "@/lib/monitor/feeds";
@@ -10,7 +13,12 @@ export const dynamic = "force-dynamic";
 /** UTC ISO → Bali (WITA, UTC+8) wall-clock, e.g. "9 Nov 2026, 07:00 WITA". */
 function witaStamp(iso: string): string {
   const w = new Date(new Date(iso).getTime() + 8 * 60 * 60 * 1000);
-  const date = w.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const date = w.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const time = w.toISOString().slice(11, 16);
   return `${date}, ${time} WITA`;
 }
@@ -18,20 +26,34 @@ function witaStamp(iso: string): string {
 const STATUS_META: Record<FeedStatus, { label: string; cls: string }> = {
   ok: { label: "OK", cls: "bg-variance-positive/10 text-variance-positive" },
   pending: { label: "Pending", cls: "bg-secondary text-muted-foreground" },
-  stale: { label: "Stale", cls: "bg-[hsl(var(--brand-gold))]/20 text-foreground" },
-  missing: { label: "Missing", cls: "bg-variance-negative/10 text-variance-negative" },
+  stale: {
+    label: "Stale",
+    cls: "bg-[hsl(var(--brand-gold))]/20 text-foreground",
+  },
+  missing: {
+    label: "Missing",
+    cls: "bg-variance-negative/10 text-variance-negative",
+  },
 };
 
 function StatusChip({ status }: { status: FeedStatus }) {
   const m = STATUS_META[status];
-  return <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${m.cls}`}>{m.label}</span>;
+  return (
+    <span
+      className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${m.cls}`}
+    >
+      {m.label}
+    </span>
+  );
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1.5">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="text-right text-sm font-medium text-foreground">{value}</span>
+      <span className="text-right text-sm font-medium text-foreground">
+        {value}
+      </span>
     </div>
   );
 }
@@ -49,7 +71,9 @@ export default async function ScraperHealthPage() {
     return (
       <div className="mx-auto max-w-2xl rounded-lg border border-border bg-card p-8 text-center">
         <p className="font-medium text-foreground">Restricted</p>
-        <p className="mt-1 text-sm text-muted-foreground">Scraper Health is visible to editors and admins.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Scraper Health is visible to editors and admins.
+        </p>
       </div>
     );
   }
@@ -60,16 +84,27 @@ export default async function ScraperHealthPage() {
   const criticalGaps = h.criticalGapKeys.length;
   const totalGaps = h.openGapKeys.length;
   const emailReady = isSmtpConfigured();
-  const autoRecoverOn = /^(1|true|yes|on)$/i.test(process.env.SCRAPER_AUTO_RECOVER ?? "");
+  const autoRecoverOn = /^(1|true|yes|on)$/i.test(
+    process.env.SCRAPER_AUTO_RECOVER ?? "",
+  );
   const queueConfigured = h.weekly.configured.scrapeQueue;
 
   const cutoff = `${String(h.expectByHour).padStart(2, "0")}:00 WITA`;
   const banner = !h.expectedArrived
-    ? { tone: "info", text: `Morning pulls aren't due yet (expected by ${cutoff}). Feeds not in yet show as “pending” and aren't flagged until then.` }
+    ? {
+        tone: "info",
+        text: `Morning pulls aren't due yet (expected by ${cutoff}). Feeds not in yet show as “pending” and aren't flagged until then.`,
+      }
     : criticalGaps > 0
-      ? { tone: "bad", text: `${criticalGaps} critical feed${criticalGaps === 1 ? "" : "s"} did not arrive for ${h.todayWita}.` }
+      ? {
+          tone: "bad",
+          text: `${criticalGaps} critical feed${criticalGaps === 1 ? "" : "s"} missing or stale for ${h.todayWita}.`,
+        }
       : totalGaps > 0
-        ? { tone: "warn", text: `${totalGaps} secondary feed${totalGaps === 1 ? "" : "s"} missing for ${h.todayWita}; critical feeds are OK.` }
+        ? {
+            tone: "warn",
+            text: `${totalGaps} secondary feed${totalGaps === 1 ? "" : "s"} missing or stale for ${h.todayWita}; critical feeds are OK.`,
+          }
         : { tone: "good", text: `All daily feeds arrived for ${h.todayWita}.` };
 
   const bannerClass =
@@ -87,20 +122,31 @@ export default async function ScraperHealthPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">Scraper Health</h2>
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+          Scraper Health
+        </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Every VHP / API feed we ingest, recorded as it arrives. If a feed doesn&apos;t land in the morning, the team is
-          emailed and — when auto-recover is on — a re-pull is queued for the office-PC scraper.
+          Every VHP / API feed we ingest, recorded as it arrives. If a feed
+          doesn&apos;t land in the morning, the team is emailed and — when
+          auto-recover is on — a re-pull is queued for the office-PC scraper.
         </p>
       </div>
 
-      <div className={`rounded-lg border p-4 text-sm font-medium ${bannerClass}`}>{banner.text}</div>
+      <div
+        className={`rounded-lg border p-4 text-sm font-medium ${bannerClass}`}
+      >
+        {banner.text}
+      </div>
 
       {/* Daily feed matrix */}
       <div className="rounded-lg border border-border bg-card p-5">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">Daily feeds · {h.todayWita}</h3>
-          <span className="text-xs text-muted-foreground">Expected after the ~07:00 WITA pull</span>
+          <h3 className="text-sm font-semibold text-foreground">
+            Daily feeds · {h.todayWita}
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            Expected after the ~07:00 WITA pull
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-sm">
@@ -108,13 +154,18 @@ export default async function ScraperHealthPage() {
               <tr className="border-b border-border text-xs font-medium text-muted-foreground">
                 <th className="px-3 py-2 text-left">Feed</th>
                 {props.map((p) => (
-                  <th key={p} className="px-3 py-2 text-left">{p}</th>
+                  <th key={p} className="px-3 py-2 text-left">
+                    {p}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {DAILY_FEEDS.map((feed) => (
-                <tr key={feed.key} className="border-b border-border/60 align-top">
+                <tr
+                  key={feed.key}
+                  className="border-b border-border/60 align-top"
+                >
                   <td className="px-3 py-2.5">
                     <div className="font-medium text-foreground">
                       {feed.label}
@@ -124,7 +175,9 @@ export default async function ScraperHealthPage() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">{feed.note}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {feed.note}
+                    </div>
                   </td>
                   {props.map((code) => {
                     const fh = feedFor(code, feed.key);
@@ -137,16 +190,24 @@ export default async function ScraperHealthPage() {
                               {fh.status === "pending"
                                 ? "not due yet"
                                 : `${fh.status === "ok" ? "arrived" : "last"} ${fh.lastPushAgeLabel}`}
-                              {fh.status !== "pending" && fh.lastRows != null ? ` · ${fh.lastRows} rows` : ""}
+                              {fh.status !== "pending" && fh.lastRows != null
+                                ? ` · ${fh.lastRows} rows`
+                                : ""}
                             </div>
                             {admin && queueConfigured && isGap(fh.status) ? (
                               <div className="mt-1.5">
-                                <RescrapeButton property={code} feed={feed.key} compact />
+                                <RescrapeButton
+                                  property={code}
+                                  feed={feed.key}
+                                  compact
+                                />
                               </div>
                             ) : null}
                           </>
                         ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="text-xs text-muted-foreground">
+                            —
+                          </span>
                         )}
                       </td>
                     );
@@ -156,14 +217,24 @@ export default async function ScraperHealthPage() {
               {/* Occupancy data freshness */}
               <tr className="align-top">
                 <td className="px-3 py-2.5">
-                  <div className="font-medium text-foreground">Latest occupancy data date</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">Newest stored snapshot vs. yesterday ({h.yesterdayWita})</div>
+                  <div className="font-medium text-foreground">
+                    Latest occupancy data date
+                  </div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">
+                    Newest stored snapshot vs. yesterday ({h.yesterdayWita})
+                  </div>
                 </td>
                 {props.map((code) => {
                   const f = h.freshness.find((x) => x.property === code);
                   return (
                     <td key={code} className="px-3 py-2.5">
-                      <span className={f?.dataCurrent ? "text-variance-positive" : "text-variance-negative"}>
+                      <span
+                        className={
+                          f?.dataCurrent
+                            ? "text-variance-positive"
+                            : "text-variance-negative"
+                        }
+                      >
                         {f?.latestSnapshotDate ?? "—"}
                       </span>
                     </td>
@@ -177,7 +248,8 @@ export default async function ScraperHealthPage() {
         {admin && queueConfigured ? (
           <div className="mt-4 flex flex-wrap items-start gap-3 border-t border-border pt-4">
             <span className="pt-1 text-xs font-medium text-muted-foreground">
-              Re-pull a stale feed with its “Re-pull” button above, or re-pull every feed for a property:
+              Re-pull a stale feed with its “Re-pull” button above, or re-pull
+              every feed for a property:
             </span>
             {props.map((p) => (
               <RescrapeButton key={p} property={p} />
@@ -189,13 +261,30 @@ export default async function ScraperHealthPage() {
       <div className="grid gap-6 md:grid-cols-2">
         {/* Config + actions */}
         <div className="rounded-lg border border-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-foreground">Check &amp; configuration</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Check &amp; configuration
+          </h3>
           <div className="mt-2 divide-y divide-border/60">
             <Row label="Schedule" value="Daily at 09:00 WITA" />
-            <Row label="Cron secret" value={process.env.CRON_SECRET ? "Set" : <span className="text-variance-negative">Missing</span>} />
+            <Row
+              label="Cron secret"
+              value={
+                process.env.CRON_SECRET ? (
+                  "Set"
+                ) : (
+                  <span className="text-variance-negative">Missing</span>
+                )
+              }
+            />
             <Row
               label="Alert email"
-              value={emailReady ? "Uses Daily Report recipients" : <span className="text-variance-negative">SMTP not set</span>}
+              value={
+                emailReady ? (
+                  "Uses Daily Report recipients"
+                ) : (
+                  <span className="text-variance-negative">SMTP not set</span>
+                )
+              }
             />
             <Row
               label="Auto re-pull"
@@ -209,17 +298,31 @@ export default async function ScraperHealthPage() {
             />
             <Row
               label="Scrape queue"
-              value={queueConfigured ? "Configured" : <span className="text-variance-negative">Not configured</span>}
+              value={
+                queueConfigured ? (
+                  "Configured"
+                ) : (
+                  <span className="text-variance-negative">Not configured</span>
+                )
+              }
             />
             <Row
               label="Office-PC poller"
               value={
                 h.poller.seenAt ? (
-                  <span className={h.poller.aliveRecently ? "text-variance-positive" : "text-muted-foreground"}>
+                  <span
+                    className={
+                      h.poller.aliveRecently
+                        ? "text-variance-positive"
+                        : "text-muted-foreground"
+                    }
+                  >
                     {h.poller.worker ?? "poller"} · {h.poller.ageLabel}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">No poll since restart</span>
+                  <span className="text-muted-foreground">
+                    No poll since restart
+                  </span>
                 )
               }
             />
@@ -228,8 +331,8 @@ export default async function ScraperHealthPage() {
             <div className="mt-4 border-t border-border pt-4">
               <RunCheckButton />
               <p className="mt-2 text-xs text-muted-foreground">
-                Runs the same check the 09:00 timer does: records gaps, emails new ones, and (if auto-recover is on)
-                queues re-pulls.
+                Runs the same check the 09:00 timer does: records gaps, emails
+                new ones, and (if auto-recover is on) queues re-pulls.
               </p>
             </div>
           ) : null}
@@ -237,33 +340,66 @@ export default async function ScraperHealthPage() {
 
         {/* Weekly sync */}
         <div className="rounded-lg border border-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-foreground">Weekly auto-sync</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Weekly auto-sync
+          </h3>
           <div className="mt-2 divide-y divide-border/60">
-            <Row label="Last run" value={h.weekly.lastRunAt ? witaStamp(h.weekly.lastRunAt) : "—"} />
+            <Row
+              label="Last run"
+              value={h.weekly.lastRunAt ? witaStamp(h.weekly.lastRunAt) : "—"}
+            />
             <Row
               label="Covers current week"
               value={
-                h.weekly.lastRunWeek
-                  ? h.weekly.coversCurrentWeek
-                    ? <span className="text-variance-positive">Yes ({h.weekly.lastRunWeek})</span>
-                    : <span className="text-variance-negative">No (last {h.weekly.lastRunWeek})</span>
-                  : "—"
+                h.weekly.lastRunWeek ? (
+                  h.weekly.coversCurrentWeek ? (
+                    <span className="text-variance-positive">
+                      Yes ({h.weekly.lastRunWeek})
+                    </span>
+                  ) : (
+                    <span className="text-variance-negative">
+                      No (last {h.weekly.lastRunWeek})
+                    </span>
+                  )
+                ) : (
+                  "—"
+                )
               }
             />
-            <Row label="Metricool" value={h.weekly.configured.metricool ? "Configured" : "Off"} />
-            <Row label="Ads / ROAS" value={h.weekly.configured.ads ? "Configured" : "Off"} />
+            <Row
+              label="Metricool"
+              value={h.weekly.configured.metricool ? "Configured" : "Off"}
+            />
+            <Row
+              label="Ads / ROAS"
+              value={h.weekly.configured.ads ? "Configured" : "Off"}
+            />
           </div>
           {h.weekly.perProperty.length > 0 ? (
             <div className="mt-3 space-y-1.5">
               {h.weekly.perProperty.map((p) => (
-                <div key={p.property} className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-foreground">{p.property}</span>
+                <div
+                  key={p.property}
+                  className="flex items-center justify-between text-xs"
+                >
+                  <span className="font-medium text-foreground">
+                    {p.property}
+                  </span>
                   <span className="text-muted-foreground">
-                    {p.metricoolRows != null ? `${p.metricoolRows} social` : "—"}
+                    {p.metricoolRows != null
+                      ? `${p.metricoolRows} social`
+                      : "—"}
                     {" · "}
                     {p.adsRows != null ? `${p.adsRows} ads` : "—"}
-                    {p.scrapeQueued.length ? ` · scrape ${p.scrapeQueued.join("/")}` : ""}
-                    {p.errors.length ? <span className="text-variance-negative"> · {p.errors.length} error(s)</span> : null}
+                    {p.scrapeQueued.length
+                      ? ` · scrape ${p.scrapeQueued.join("/")}`
+                      : ""}
+                    {p.errors.length ? (
+                      <span className="text-variance-negative">
+                        {" "}
+                        · {p.errors.length} error(s)
+                      </span>
+                    ) : null}
                   </span>
                 </div>
               ))}
@@ -274,7 +410,9 @@ export default async function ScraperHealthPage() {
 
       {/* Recent scrape jobs */}
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-foreground">Recent scrape-queue jobs</h3>
+        <h3 className="mb-2 text-sm font-semibold text-foreground">
+          Recent scrape-queue jobs
+        </h3>
         {h.recentJobs.length === 0 ? (
           <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
             No scrape jobs yet.
@@ -294,14 +432,31 @@ export default async function ScraperHealthPage() {
               </thead>
               <tbody>
                 {h.recentJobs.map((j) => (
-                  <tr key={j.id} className="border-b border-border/60 align-top">
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{witaStamp(j.requestedAt)}</td>
-                    <td className="px-3 py-2 font-medium text-foreground">{j.property}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{j.section}{j.feed ? ` · ${j.feed}` : ""}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{j.period}</td>
-                    <td className={`px-3 py-2 font-medium ${JOB_STATUS_CLS[j.status] ?? "text-muted-foreground"}`}>{j.status}</td>
+                  <tr
+                    key={j.id}
+                    className="border-b border-border/60 align-top"
+                  >
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {witaStamp(j.requestedAt)}
+                    </td>
+                    <td className="px-3 py-2 font-medium text-foreground">
+                      {j.property}
+                    </td>
                     <td className="px-3 py-2 text-muted-foreground">
-                      {j.message ?? (j.written != null ? `${j.written} rows` : "—")}
+                      {j.section}
+                      {j.feed ? ` · ${j.feed}` : ""}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {j.period}
+                    </td>
+                    <td
+                      className={`px-3 py-2 font-medium ${JOB_STATUS_CLS[j.status] ?? "text-muted-foreground"}`}
+                    >
+                      {j.status}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {j.message ??
+                        (j.written != null ? `${j.written} rows` : "—")}
                     </td>
                   </tr>
                 ))}
@@ -313,10 +468,13 @@ export default async function ScraperHealthPage() {
 
       {/* Recent check runs */}
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-foreground">Recent health checks</h3>
+        <h3 className="mb-2 text-sm font-semibold text-foreground">
+          Recent health checks
+        </h3>
         {h.recentRuns.length === 0 ? (
           <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            No check has run yet. The first record appears after the 09:00 WITA job (or “Run check now”).
+            No check has run yet. The first record appears after the 09:00 WITA
+            job (or “Run check now”).
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
@@ -334,10 +492,18 @@ export default async function ScraperHealthPage() {
               <tbody>
                 {h.recentRuns.map((r) => (
                   <tr key={r.id} className="border-b border-border/60">
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{witaStamp(r.ranAt)}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{r.trigger}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-foreground">{r.openGaps.length}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-foreground">{r.newGaps.length}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {witaStamp(r.ranAt)}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {r.trigger}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
+                      {r.openGaps.length}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
+                      {r.newGaps.length}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums text-foreground">
                       {r.recovered.filter((x) => x.jobId).length || "—"}
                     </td>
@@ -345,7 +511,9 @@ export default async function ScraperHealthPage() {
                       {r.emailSent ? (
                         <span className="text-variance-positive">sent</span>
                       ) : r.emailError ? (
-                        <span className="text-variance-negative">{r.emailError}</span>
+                        <span className="text-variance-negative">
+                          {r.emailError}
+                        </span>
                       ) : (
                         "—"
                       )}
