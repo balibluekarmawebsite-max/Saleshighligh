@@ -36,6 +36,7 @@ import {
   isSpreadsheetUpload,
   spreadsheetToText,
 } from "@/lib/sales/spreadsheet";
+import { isPdfUpload, PdfToolMissingError, pdfToText } from "@/lib/sales/pdf";
 import type {
   NormalChannelRow,
   NormalDailyRow,
@@ -315,8 +316,8 @@ export async function extractRestaurantAcquisitionAction(input: {
     return { ok: false, error: "You don't have edit access to this property." };
   }
 
-  // An Excel / CSV upload is parsed to CSV text server-side and fed to the AI as
-  // text (never as an image). Anything else with bytes is treated as an image.
+  // Excel / CSV and PDF uploads are turned into text on the server and fed to
+  // the AI as text (never as an image). Anything else is treated as an image.
   let text = input.text ?? null;
   let image: { data: string; mediaType: string } | null = null;
   if (
@@ -337,6 +338,29 @@ export async function extractRestaurantAcquisitionAction(input: {
         ok: false,
         error:
           "Could not read that spreadsheet — try a .xlsx/.csv file or a screenshot.",
+      };
+    }
+  } else if (
+    input.imageBase64 &&
+    isPdfUpload(input.imageMediaType, input.imageName)
+  ) {
+    try {
+      const pdfText = await pdfToText(input.imageBase64);
+      if (!pdfText) {
+        return {
+          ok: false,
+          error:
+            "That PDF has no readable text (it may be a scan) — upload an Excel / CSV file or a screenshot instead.",
+        };
+      }
+      text = [text, pdfText].filter((s) => s && s.trim()).join("\n") || null;
+    } catch (e) {
+      return {
+        ok: false,
+        error:
+          e instanceof PdfToolMissingError
+            ? "PDF reading isn't available on this server — upload an Excel / CSV file or a screenshot instead."
+            : "Could not read that PDF — upload an Excel / CSV file or a screenshot instead.",
       };
     }
   } else if (input.imageBase64 && input.imageMediaType) {

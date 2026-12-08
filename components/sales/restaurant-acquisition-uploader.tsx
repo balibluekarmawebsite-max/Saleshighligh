@@ -93,7 +93,7 @@ function UploadControls({
         <input
           ref={fileRef}
           type="file"
-          accept="image/*,.csv,.tsv,.xlsx,.xlsm,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept="image/*,.csv,.tsv,.xlsx,.xlsm,.xls,.pdf,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="hidden"
           onChange={(e) => {
             pick(e.target.files?.[0]);
@@ -105,7 +105,7 @@ function UploadControls({
           onClick={() => fileRef.current?.click()}
           className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          {image ? `📎 ${image.name}` : "Attach Excel / CSV / screenshot"}
+          {image ? `📎 ${image.name}` : "Attach Excel / PDF / CSV / screenshot"}
         </button>
         {image && (
           <button
@@ -351,11 +351,11 @@ export function RestaurantAcquisitionUploader({
       </div>
       <p className="text-xs text-muted-foreground">
         The two parts upload <strong>separately</strong> so the AI reads each
-        cleanly. Paste text, or attach an <strong>Excel / CSV file</strong> or a
-        screenshot. Channels are free text (any set each month); percentages are
-        stored as entered. For the daily chart, upload the{" "}
-        <strong>numbers table</strong> (an Excel export is ideal), not the chart
-        picture.
+        cleanly. Paste text, or attach an{" "}
+        <strong>Excel / CSV / PDF file</strong> or a screenshot. Channels are
+        free text (any set each month); percentages are stored as entered. For
+        the daily chart, upload the <strong>numbers table</strong> (an Excel or
+        PDF export is ideal), not the chart picture.
       </p>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -365,7 +365,7 @@ export function RestaurantAcquisitionUploader({
             1 · Channels (Booking % &amp; Cover %)
           </p>
           <UploadControls
-            placeholder="Paste the channel split (name, booking %, cover %) — or attach an Excel / CSV file or a screenshot…"
+            placeholder="Paste the channel split (name, booking %, cover %) — or attach an Excel / CSV / PDF file or a screenshot…"
             text={channelText}
             onText={setChannelText}
             image={channelImage}
@@ -481,7 +481,7 @@ export function RestaurantAcquisitionUploader({
             </span>
           </p>
           <UploadControls
-            placeholder="Paste the day-by-day table (day, bookings, covers) — or attach an Excel / CSV file or a screenshot of the numbers table…"
+            placeholder="Paste the day-by-day table (day, bookings, covers) — or attach an Excel / CSV / PDF file or a screenshot of the numbers table…"
             text={dailyText}
             onText={setDailyText}
             image={dailyImage}
