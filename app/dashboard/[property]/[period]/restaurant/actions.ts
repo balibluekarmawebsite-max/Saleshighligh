@@ -6,16 +6,36 @@ import { logAudit } from "@/lib/audit";
 import { canEditProperty, getCurrentUser } from "@/lib/auth-helpers";
 import { periodToDate } from "@/lib/dashboard-data";
 import { prisma } from "@/lib/prisma";
-import { extractOverview, generateOverviewSection } from "@/lib/sales/restaurant-overview-ai";
-import { serializeOverview, type OverviewData, type OverviewSection } from "@/lib/sales/restaurant-overview";
+import {
+  extractOverview,
+  generateOverviewSection,
+} from "@/lib/sales/restaurant-overview-ai";
+import {
+  serializeOverview,
+  type OverviewData,
+  type OverviewSection,
+} from "@/lib/sales/restaurant-overview";
 import { extractMealSales } from "@/lib/sales/restaurant-sales-ai";
 import { saveMealSales } from "@/lib/sales/restaurant-sales-import";
-import type { NormalMealRow, RawMealRow } from "@/lib/sales/restaurant-sales-logic";
+import type {
+  NormalMealRow,
+  RawMealRow,
+} from "@/lib/sales/restaurant-sales-logic";
 import { extractSources } from "@/lib/sales/restaurant-sources-ai";
 import { saveSources } from "@/lib/sales/restaurant-sources-import";
-import type { NormalSourceRow, RawSourceRow } from "@/lib/sales/restaurant-sources-logic";
-import { extractAcquisition, type AcquisitionMode } from "@/lib/sales/restaurant-acquisition-ai";
+import type {
+  NormalSourceRow,
+  RawSourceRow,
+} from "@/lib/sales/restaurant-sources-logic";
+import {
+  extractAcquisition,
+  type AcquisitionMode,
+} from "@/lib/sales/restaurant-acquisition-ai";
 import { saveAcquisition } from "@/lib/sales/restaurant-acquisition-import";
+import {
+  isSpreadsheetUpload,
+  spreadsheetToText,
+} from "@/lib/sales/spreadsheet";
 import type {
   NormalChannelRow,
   NormalDailyRow,
@@ -24,7 +44,10 @@ import type {
 } from "@/lib/sales/restaurant-acquisition-logic";
 import { extractChope, type ChopePart } from "@/lib/sales/chope-ai";
 import { saveChope } from "@/lib/sales/chope-import";
-import type { NormalChopeDailyRow, RawChopeDailyRow } from "@/lib/sales/chope-logic";
+import type {
+  NormalChopeDailyRow,
+  RawChopeDailyRow,
+} from "@/lib/sales/chope-logic";
 import { extractGokai } from "@/lib/sales/gokai-ai";
 import { saveGokai } from "@/lib/sales/gokai-import";
 import { extractTripadvisor } from "@/lib/sales/tripadvisor-ai";
@@ -47,7 +70,11 @@ export async function generateRestaurantOverviewAction(input: {
   if (!canEditProperty(user, input.property)) {
     return { ok: false, error: "You don't have edit access to this property." };
   }
-  const r = await generateOverviewSection({ property: input.property, period: input.period, section: input.section });
+  const r = await generateOverviewSection({
+    property: input.property,
+    period: input.period,
+    section: input.section,
+  });
   return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error };
 }
 
@@ -92,15 +119,26 @@ export async function saveRestaurantOverviewAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
 
   const reportPeriod = await prisma.reportPeriod.findFirst({
-    where: { property: { code: input.property }, period: periodToDate(input.period) },
+    where: {
+      property: { code: input.property },
+      period: periodToDate(input.period),
+    },
     select: { id: true, status: true },
   });
-  if (!reportPeriod) return { ok: false, message: "No report period found for this property/period." };
-  if (reportPeriod.status === "FINAL") return { ok: false, message: "This period is FINAL and locked for edits." };
+  if (!reportPeriod)
+    return {
+      ok: false,
+      message: "No report period found for this property/period.",
+    };
+  if (reportPeriod.status === "FINAL")
+    return { ok: false, message: "This period is FINAL and locked for edits." };
 
   const content = serializeOverview(input.data);
   const aiGenerated = Boolean(input.aiGenerated);
@@ -108,8 +146,18 @@ export async function saveRestaurantOverviewAction(input: {
   try {
     await prisma.$transaction([
       prisma.narrativeContent.upsert({
-        where: { periodId_section: { periodId: reportPeriod.id, section: "RESTAURANT_OVERVIEW" } },
-        create: { periodId: reportPeriod.id, section: "RESTAURANT_OVERVIEW", content, aiGenerated },
+        where: {
+          periodId_section: {
+            periodId: reportPeriod.id,
+            section: "RESTAURANT_OVERVIEW",
+          },
+        },
+        create: {
+          periodId: reportPeriod.id,
+          section: "RESTAURANT_OVERVIEW",
+          content,
+          aiGenerated,
+        },
         update: { content, aiGenerated },
       }),
       prisma.narrativeVersion.create({
@@ -123,12 +171,19 @@ export async function saveRestaurantOverviewAction(input: {
       }),
     ]);
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Could not save the overview." };
+    return {
+      ok: false,
+      message: e instanceof Error ? e.message : "Could not save the overview.",
+    };
   }
 
-  await logAudit("narrative.save", `${input.property} ${input.period} RESTAURANT_OVERVIEW`, {
-    source: aiGenerated ? "ai" : "human",
-  }).catch(() => {});
+  await logAudit(
+    "narrative.save",
+    `${input.property} ${input.period} RESTAURANT_OVERVIEW`,
+    {
+      source: aiGenerated ? "ai" : "human",
+    },
+  ).catch(() => {});
   revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: true, message: "Overview saved." };
 }
@@ -166,7 +221,10 @@ export async function saveMealSalesAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveMealSales({
     property: input.property,
@@ -175,7 +233,8 @@ export async function saveMealSalesAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }
 
@@ -201,7 +260,9 @@ export async function extractRestaurantSourcesAction(input: {
       ? { data: input.imageBase64, mediaType: input.imageMediaType }
       : null;
   const r = await extractSources({ text: input.text, image });
-  return r.ok ? { ok: true, sources: r.sources } : { ok: false, error: r.error };
+  return r.ok
+    ? { ok: true, sources: r.sources }
+    : { ok: false, error: r.error };
 }
 
 /** Editor/admin: save Source-of-Booking rows (persons + revenue per source). */
@@ -212,7 +273,10 @@ export async function saveRestaurantSourcesAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveSources({
     property: input.property,
@@ -221,7 +285,8 @@ export async function saveRestaurantSourcesAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }
 
@@ -241,19 +306,51 @@ export async function extractRestaurantAcquisitionAction(input: {
   text?: string | null;
   imageBase64?: string | null;
   imageMediaType?: string | null;
+  /** Original file name — lets the server tell an Excel/CSV upload from an image. */
+  imageName?: string | null;
   mode?: AcquisitionMode;
 }): Promise<AcquisitionExtractResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
     return { ok: false, error: "You don't have edit access to this property." };
   }
-  const image =
-    input.imageBase64 && input.imageMediaType
-      ? { data: input.imageBase64, mediaType: input.imageMediaType }
-      : null;
-  const r = await extractAcquisition({ text: input.text, image, mode: input.mode });
+
+  // An Excel / CSV upload is parsed to CSV text server-side and fed to the AI as
+  // text (never as an image). Anything else with bytes is treated as an image.
+  let text = input.text ?? null;
+  let image: { data: string; mediaType: string } | null = null;
+  if (
+    input.imageBase64 &&
+    isSpreadsheetUpload(input.imageMediaType, input.imageName)
+  ) {
+    try {
+      const sheetText = spreadsheetToText(input.imageBase64);
+      if (!sheetText) {
+        return {
+          ok: false,
+          error: "That spreadsheet looked empty — check the file.",
+        };
+      }
+      text = [text, sheetText].filter((s) => s && s.trim()).join("\n") || null;
+    } catch {
+      return {
+        ok: false,
+        error:
+          "Could not read that spreadsheet — try a .xlsx/.csv file or a screenshot.",
+      };
+    }
+  } else if (input.imageBase64 && input.imageMediaType) {
+    image = { data: input.imageBase64, mediaType: input.imageMediaType };
+  }
+
+  const r = await extractAcquisition({ text, image, mode: input.mode });
   return r.ok
-    ? { ok: true, channels: r.channels, daily: r.daily, approximate: r.approximate }
+    ? {
+        ok: true,
+        channels: r.channels,
+        daily: r.daily,
+        approximate: r.approximate,
+      }
     : { ok: false, error: r.error };
 }
 
@@ -266,7 +363,10 @@ export async function saveRestaurantAcquisitionAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveAcquisition({
     property: input.property,
@@ -276,7 +376,8 @@ export async function saveRestaurantAcquisitionAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }
 
@@ -306,7 +407,9 @@ export async function extractRestaurantChopeAction(input: {
       ? { data: input.imageBase64, mediaType: input.imageMediaType }
       : null;
   const r = await extractChope({ text: input.text, image, part: input.part });
-  return r.ok ? { ok: true, values: r.values, daily: r.daily, approximate: r.approximate } : { ok: false, error: r.error };
+  return r.ok
+    ? { ok: true, values: r.values, daily: r.daily, approximate: r.approximate }
+    : { ok: false, error: r.error };
 }
 
 /** Editor/admin: save the Chope report (scalar parts + daily series). */
@@ -318,7 +421,10 @@ export async function saveRestaurantChopeAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveChope({
     property: input.property,
@@ -328,7 +434,8 @@ export async function saveRestaurantChopeAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }
 
@@ -366,7 +473,10 @@ export async function saveRestaurantGokaiAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveGokai({
     property: input.property,
@@ -376,7 +486,8 @@ export async function saveRestaurantGokaiAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }
 
@@ -392,7 +503,10 @@ export async function syncRestaurantAdsAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await runMonthlyAdsSync({
     property: input.property,
@@ -400,8 +514,11 @@ export async function syncRestaurantAdsAction(input: {
     unit: "RESTAURANT",
     uploadedBy: user?.email ?? null,
   });
-  if (r.body.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
-  return r.body.ok ? { ok: true, message: r.body.message } : { ok: false, message: r.body.error };
+  if (r.body.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  return r.body.ok
+    ? { ok: true, message: r.body.message }
+    : { ok: false, message: r.body.error };
 }
 
 export interface TripadvisorExtractActionResult {
@@ -437,7 +554,10 @@ export async function saveRestaurantTripadvisorAction(input: {
 }): Promise<SaveResult> {
   const user = await getCurrentUser();
   if (!canEditProperty(user, input.property)) {
-    return { ok: false, message: "You don't have edit access to this property." };
+    return {
+      ok: false,
+      message: "You don't have edit access to this property.",
+    };
   }
   const r = await saveTripadvisor({
     property: input.property,
@@ -447,6 +567,7 @@ export async function saveRestaurantTripadvisorAction(input: {
     source: "manual-or-ai",
     uploadedBy: user?.email ?? null,
   });
-  if (r.ok) revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
+  if (r.ok)
+    revalidatePath(`/dashboard/${input.property}/${input.period}/restaurant`);
   return { ok: r.ok, message: r.message };
 }

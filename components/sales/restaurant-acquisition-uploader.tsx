@@ -22,16 +22,25 @@ type Img = { base64: string; mediaType: string; name: string } | null;
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
-const blankChannel = (): ChannelRow => ({ channel: "", bookingsPct: "", coversPct: "" });
+const blankChannel = (): ChannelRow => ({
+  channel: "",
+  bookingsPct: "",
+  coversPct: "",
+});
 
 const channelsFromInitial = (rows: AcqRow[]): ChannelRow[] =>
   rows.length === 0
     ? [blankChannel(), blankChannel(), blankChannel()]
-    : rows.map((r) => ({ channel: r.label, bookingsPct: String(r.bookingsPct), coversPct: String(r.coversPct) }));
+    : rows.map((r) => ({
+        channel: r.label,
+        bookingsPct: String(r.bookingsPct),
+        coversPct: String(r.coversPct),
+      }));
 
 const dailyFromInitial = (rows: AcqDailyPoint[]): DailyMap => {
   const m: DailyMap = {};
-  for (const r of rows) m[r.day] = { bookings: String(r.bookings), covers: String(r.covers) };
+  for (const r of rows)
+    m[r.day] = { bookings: String(r.bookings), covers: String(r.covers) };
   return m;
 };
 
@@ -64,7 +73,9 @@ function UploadControls({
     const reader = new FileReader();
     reader.onload = () => {
       const result = String(reader.result ?? "");
-      const base64 = result.includes(",") ? result.slice(result.indexOf(",") + 1) : result;
+      const base64 = result.includes(",")
+        ? result.slice(result.indexOf(",") + 1)
+        : result;
       onImage({ base64, mediaType: file.type || "image/png", name: file.name });
     };
     reader.readAsDataURL(file);
@@ -82,18 +93,26 @@ function UploadControls({
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.csv,.tsv,.xlsx,.xlsm,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="hidden"
           onChange={(e) => {
             pick(e.target.files?.[0]);
             if (fileRef.current) fileRef.current.value = "";
           }}
         />
-        <button type="button" onClick={() => fileRef.current?.click()} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-          {image ? `📎 ${image.name}` : "Attach screenshot / file"}
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          {image ? `📎 ${image.name}` : "Attach Excel / CSV / screenshot"}
         </button>
         {image && (
-          <button type="button" onClick={() => onImage(null)} className="text-xs text-variance-negative hover:underline">
+          <button
+            type="button"
+            onClick={() => onImage(null)}
+            className="text-xs text-variance-negative hover:underline"
+          >
             Remove
           </button>
         )}
@@ -125,8 +144,12 @@ export function RestaurantAcquisitionUploader({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(!hasData);
-  const [channels, setChannels] = useState<ChannelRow[]>(() => channelsFromInitial(initialChannels));
-  const [daily, setDaily] = useState<DailyMap>(() => dailyFromInitial(initialDaily));
+  const [channels, setChannels] = useState<ChannelRow[]>(() =>
+    channelsFromInitial(initialChannels),
+  );
+  const [daily, setDaily] = useState<DailyMap>(() =>
+    dailyFromInitial(initialDaily),
+  );
 
   const [channelText, setChannelText] = useState("");
   const [channelImage, setChannelImage] = useState<Img>(null);
@@ -134,19 +157,32 @@ export function RestaurantAcquisitionUploader({
   const [dailyImage, setDailyImage] = useState<Img>(null);
   const [dailyApproximate, setDailyApproximate] = useState(false);
 
-  const [busyKind, setBusyKind] = useState<null | "channels" | "daily" | "save">(null);
+  const [busyKind, setBusyKind] = useState<
+    null | "channels" | "daily" | "save"
+  >(null);
   const busy = busyKind !== null;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const bookingSum = pctSum(channels, "bookingsPct");
   const coverSum = pctSum(channels, "coversPct");
-  const dailyFilled = DAYS.filter((d) => daily[d]?.bookings?.trim() && daily[d]?.covers?.trim()).length;
+  const dailyFilled = DAYS.filter(
+    (d) => daily[d]?.bookings?.trim() && daily[d]?.covers?.trim(),
+  ).length;
 
   function setChannelCell(i: number, field: keyof ChannelRow, value: string) {
-    setChannels((rs) => rs.map((r, idx) => (idx === i ? { ...r, [field]: value } : r)));
+    setChannels((rs) =>
+      rs.map((r, idx) => (idx === i ? { ...r, [field]: value } : r)),
+    );
   }
-  function setDailyCell(day: number, field: "bookings" | "covers", value: string) {
-    setDaily((m) => ({ ...m, [day]: { bookings: "", covers: "", ...m[day], [field]: value } }));
+  function setDailyCell(
+    day: number,
+    field: "bookings" | "covers",
+    value: string,
+  ) {
+    setDaily((m) => ({
+      ...m,
+      [day]: { bookings: "", covers: "", ...m[day], [field]: value },
+    }));
   }
 
   function compileChannels() {
@@ -160,6 +196,7 @@ export function RestaurantAcquisitionUploader({
           text: channelText.trim() || null,
           imageBase64: channelImage?.base64 ?? null,
           imageMediaType: channelImage?.mediaType ?? null,
+          imageName: channelImage?.name ?? null,
         });
         if (r.ok && r.channels && r.channels.length > 0) {
           setChannels(
@@ -169,11 +206,20 @@ export function RestaurantAcquisitionUploader({
               coversPct: String(+(c.coversPct * 100).toFixed(2)),
             })),
           );
-          setMsg({ ok: true, text: `Read ${r.channels.length} channel(s) — review, then save.` });
+          setMsg({
+            ok: true,
+            text: `Read ${r.channels.length} channel(s) — review, then save.`,
+          });
         } else if (r.ok) {
-          setMsg({ ok: false, text: "No channels read — upload the channel list (name + Booking % + Cover %)." });
+          setMsg({
+            ok: false,
+            text: "No channels read — upload the channel list (name + Booking % + Cover %).",
+          });
         } else {
-          setMsg({ ok: false, text: r.error ?? "Could not read the channels." });
+          setMsg({
+            ok: false,
+            text: r.error ?? "Could not read the channels.",
+          });
         }
       } catch {
         setMsg({ ok: false, text: "Could not compile — please try again." });
@@ -194,11 +240,16 @@ export function RestaurantAcquisitionUploader({
           text: dailyText.trim() || null,
           imageBase64: dailyImage?.base64 ?? null,
           imageMediaType: dailyImage?.mediaType ?? null,
+          imageName: dailyImage?.name ?? null,
         });
         if (r.ok && r.daily && r.daily.length > 0) {
           setDaily((m) => {
             const next = { ...m };
-            for (const d of r.daily!) next[d.day] = { bookings: String(d.bookings), covers: String(d.covers) };
+            for (const d of r.daily!)
+              next[d.day] = {
+                bookings: String(d.bookings),
+                covers: String(d.covers),
+              };
             return next;
           });
           setDailyApproximate(!!r.approximate);
@@ -209,9 +260,15 @@ export function RestaurantAcquisitionUploader({
               : `Read ${r.daily.length} day(s) — review, then save.`,
           });
         } else if (r.ok) {
-          setMsg({ ok: false, text: "No daily rows read — paste/screenshot the day-by-day Bookings/Covers table." });
+          setMsg({
+            ok: false,
+            text: "No daily rows read — paste/screenshot the day-by-day Bookings/Covers table.",
+          });
         } else {
-          setMsg({ ok: false, text: r.error ?? "Could not read the daily table." });
+          setMsg({
+            ok: false,
+            text: r.error ?? "Could not read the daily table.",
+          });
         }
       } catch {
         setMsg({ ok: false, text: "Could not compile — please try again." });
@@ -223,22 +280,41 @@ export function RestaurantAcquisitionUploader({
 
   function save() {
     const channelRows = channels
-      .filter((r) => r.channel.trim() !== "" && r.bookingsPct.trim() !== "" && r.coversPct.trim() !== "")
-      .map((r) => ({ channel: r.channel, bookingsPct: r.bookingsPct, coversPct: r.coversPct }));
-    const dailyRows = DAYS.filter((d) => daily[d]?.bookings?.trim() && daily[d]?.covers?.trim()).map((d) => ({
+      .filter(
+        (r) =>
+          r.channel.trim() !== "" &&
+          r.bookingsPct.trim() !== "" &&
+          r.coversPct.trim() !== "",
+      )
+      .map((r) => ({
+        channel: r.channel,
+        bookingsPct: r.bookingsPct,
+        coversPct: r.coversPct,
+      }));
+    const dailyRows = DAYS.filter(
+      (d) => daily[d]?.bookings?.trim() && daily[d]?.covers?.trim(),
+    ).map((d) => ({
       day: d,
       bookings: daily[d]!.bookings,
       covers: daily[d]!.covers,
     }));
     if (channelRows.length === 0 && dailyRows.length === 0) {
-      setMsg({ ok: false, text: "Add at least one channel (name + booking % + cover %) or some daily rows." });
+      setMsg({
+        ok: false,
+        text: "Add at least one channel (name + booking % + cover %) or some daily rows.",
+      });
       return;
     }
     setMsg(null);
     setBusyKind("save");
     void (async () => {
       try {
-        const r = await saveRestaurantAcquisitionAction({ property, period, channels: channelRows, daily: dailyRows });
+        const r = await saveRestaurantAcquisitionAction({
+          property,
+          period,
+          channels: channelRows,
+          daily: dailyRows,
+        });
         setMsg({ ok: r.ok, text: r.message });
         if (r.ok) router.refresh();
       } finally {
@@ -262,23 +338,34 @@ export function RestaurantAcquisitionUploader({
   return (
     <div className="space-y-4 rounded-lg border border-border bg-secondary/20 p-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-foreground">Acquisition Split — upload &amp; compile for {period}</p>
-        <button type="button" onClick={() => setOpen(false)} className="text-xs text-muted-foreground hover:text-foreground">
+        <p className="text-sm font-medium text-foreground">
+          Acquisition Split — upload &amp; compile for {period}
+        </p>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-xs text-muted-foreground hover:text-foreground"
+        >
           Close
         </button>
       </div>
       <p className="text-xs text-muted-foreground">
-        The two parts upload <strong>separately</strong> so the AI reads each cleanly. Channels are free text (any set
-        each month); percentages are stored as entered. For the daily chart, upload the <strong>numbers table</strong>,
-        not the chart picture.
+        The two parts upload <strong>separately</strong> so the AI reads each
+        cleanly. Paste text, or attach an <strong>Excel / CSV file</strong> or a
+        screenshot. Channels are free text (any set each month); percentages are
+        stored as entered. For the daily chart, upload the{" "}
+        <strong>numbers table</strong> (an Excel export is ideal), not the chart
+        picture.
       </p>
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* ── Channels ─────────────────────────────── */}
         <div className="space-y-2.5">
-          <p className="text-xs font-semibold text-foreground">1 · Channels (Booking % &amp; Cover %)</p>
+          <p className="text-xs font-semibold text-foreground">
+            1 · Channels (Booking % &amp; Cover %)
+          </p>
           <UploadControls
-            placeholder="Paste the channel split (name, booking %, cover %) — or attach the table / pie legend…"
+            placeholder="Paste the channel split (name, booking %, cover %) — or attach an Excel / CSV file or a screenshot…"
             text={channelText}
             onText={setChannelText}
             image={channelImage}
@@ -303,7 +390,9 @@ export function RestaurantAcquisitionUploader({
                     <td className="px-2 py-1.5">
                       <input
                         value={r.channel}
-                        onChange={(e) => setChannelCell(i, "channel", e.target.value)}
+                        onChange={(e) =>
+                          setChannelCell(i, "channel", e.target.value)
+                        }
                         placeholder="e.g. Walk-in"
                         className="w-32 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
                       />
@@ -311,7 +400,9 @@ export function RestaurantAcquisitionUploader({
                     <td className="px-2 py-1.5">
                       <input
                         value={r.bookingsPct}
-                        onChange={(e) => setChannelCell(i, "bookingsPct", e.target.value)}
+                        onChange={(e) =>
+                          setChannelCell(i, "bookingsPct", e.target.value)
+                        }
                         inputMode="decimal"
                         placeholder="0"
                         className="w-16 rounded-md border border-border bg-card px-2 py-1 text-right text-xs tabular-nums text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
@@ -320,7 +411,9 @@ export function RestaurantAcquisitionUploader({
                     <td className="px-2 py-1.5">
                       <input
                         value={r.coversPct}
-                        onChange={(e) => setChannelCell(i, "coversPct", e.target.value)}
+                        onChange={(e) =>
+                          setChannelCell(i, "coversPct", e.target.value)
+                        }
                         inputMode="decimal"
                         placeholder="0"
                         className="w-16 rounded-md border border-border bg-card px-2 py-1 text-right text-xs tabular-nums text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
@@ -329,7 +422,13 @@ export function RestaurantAcquisitionUploader({
                     <td className="px-2 py-1.5 text-right">
                       <button
                         type="button"
-                        onClick={() => setChannels((rs) => (rs.length <= 1 ? [blankChannel()] : rs.filter((_, idx) => idx !== i)))}
+                        onClick={() =>
+                          setChannels((rs) =>
+                            rs.length <= 1
+                              ? [blankChannel()]
+                              : rs.filter((_, idx) => idx !== i),
+                          )
+                        }
                         className="text-xs text-variance-negative hover:underline"
                         aria-label="Remove channel"
                       >
@@ -342,14 +441,33 @@ export function RestaurantAcquisitionUploader({
               <tfoot>
                 <tr className="border-t-2 border-border text-xs font-semibold text-foreground">
                   <td className="px-2 py-1.5">Sum</td>
-                  <td className={cn("px-2 py-1.5 text-right tabular-nums", Math.abs(bookingSum - 100) > 1 && "text-variance-negative")}>{bookingSum.toFixed(1)}%</td>
-                  <td className={cn("px-2 py-1.5 text-right tabular-nums", Math.abs(coverSum - 100) > 1 && "text-variance-negative")}>{coverSum.toFixed(1)}%</td>
+                  <td
+                    className={cn(
+                      "px-2 py-1.5 text-right tabular-nums",
+                      Math.abs(bookingSum - 100) > 1 &&
+                        "text-variance-negative",
+                    )}
+                  >
+                    {bookingSum.toFixed(1)}%
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2 py-1.5 text-right tabular-nums",
+                      Math.abs(coverSum - 100) > 1 && "text-variance-negative",
+                    )}
+                  >
+                    {coverSum.toFixed(1)}%
+                  </td>
                   <td />
                 </tr>
               </tfoot>
             </table>
           </div>
-          <button type="button" onClick={() => setChannels((rs) => [...rs, blankChannel()])} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={() => setChannels((rs) => [...rs, blankChannel()])}
+            className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
             + Add channel
           </button>
         </div>
@@ -357,10 +475,13 @@ export function RestaurantAcquisitionUploader({
         {/* ── Daily ────────────────────────────────── */}
         <div className="space-y-2.5">
           <p className="text-xs font-semibold text-foreground">
-            2 · Daily Cover vs Booking <span className="font-normal text-muted-foreground">({dailyFilled}/31 days)</span>
+            2 · Daily Cover vs Booking{" "}
+            <span className="font-normal text-muted-foreground">
+              ({dailyFilled}/31 days)
+            </span>
           </p>
           <UploadControls
-            placeholder="Paste the day-by-day table (day, bookings, covers) — or attach a screenshot of the NUMBERS table…"
+            placeholder="Paste the day-by-day table (day, bookings, covers) — or attach an Excel / CSV file or a screenshot of the numbers table…"
             text={dailyText}
             onText={setDailyText}
             image={dailyImage}
@@ -371,7 +492,8 @@ export function RestaurantAcquisitionUploader({
           />
           {dailyApproximate && (
             <p className="rounded-md bg-[hsl(var(--brand-gold))]/10 px-2.5 py-1.5 text-xs text-[hsl(var(--brand-gold))]">
-              ⚠ These were estimated from a chart — please check the numbers before saving.
+              ⚠ These were estimated from a chart — please check the numbers
+              before saving.
             </p>
           )}
           <div className="max-h-56 overflow-y-auto rounded-md border border-border bg-card">
@@ -386,11 +508,15 @@ export function RestaurantAcquisitionUploader({
               <tbody>
                 {DAYS.map((d) => (
                   <tr key={d} className="border-b border-border/60">
-                    <td className="px-2 py-1 text-xs text-muted-foreground">{d}</td>
+                    <td className="px-2 py-1 text-xs text-muted-foreground">
+                      {d}
+                    </td>
                     <td className="px-2 py-1">
                       <input
                         value={daily[d]?.bookings ?? ""}
-                        onChange={(e) => setDailyCell(d, "bookings", e.target.value)}
+                        onChange={(e) =>
+                          setDailyCell(d, "bookings", e.target.value)
+                        }
                         inputMode="numeric"
                         placeholder="—"
                         className="w-20 rounded-md border border-border bg-card px-2 py-1 text-right text-xs tabular-nums text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
@@ -399,7 +525,9 @@ export function RestaurantAcquisitionUploader({
                     <td className="px-2 py-1">
                       <input
                         value={daily[d]?.covers ?? ""}
-                        onChange={(e) => setDailyCell(d, "covers", e.target.value)}
+                        onChange={(e) =>
+                          setDailyCell(d, "covers", e.target.value)
+                        }
                         inputMode="numeric"
                         placeholder="—"
                         className="w-20 rounded-md border border-border bg-card px-2 py-1 text-right text-xs tabular-nums text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
@@ -422,7 +550,16 @@ export function RestaurantAcquisitionUploader({
         >
           {busyKind === "save" ? "Saving…" : "Save acquisition split"}
         </button>
-        {msg && <span className={cn("text-xs", msg.ok ? "text-variance-positive" : "text-variance-negative")}>{msg.text}</span>}
+        {msg && (
+          <span
+            className={cn(
+              "text-xs",
+              msg.ok ? "text-variance-positive" : "text-variance-negative",
+            )}
+          >
+            {msg.text}
+          </span>
+        )}
       </div>
     </div>
   );
