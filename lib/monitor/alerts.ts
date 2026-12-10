@@ -7,10 +7,11 @@
  */
 
 import { logAudit } from "@/lib/audit";
+import { witaMinuteOfDay } from "@/lib/daily/date";
 import { isSmtpConfigured, sendMail } from "@/lib/daily/mailer";
 import { getDailyRecipientEmails } from "@/lib/daily/recipients";
-import { DAILY_FEEDS } from "@/lib/monitor/feeds";
-import { diffNewGaps, isGap, parseGapKey } from "@/lib/monitor/health-logic";
+import { DAILY_FEEDS, recoveryEndMinute, recoveryStartMinute } from "@/lib/monitor/feeds";
+import { diffNewGaps, inRecoveryWindow, isGap, parseGapKey } from "@/lib/monitor/health-logic";
 import {
   getScraperHealth,
   type ScraperHealth,
@@ -222,9 +223,18 @@ export async function runScraperCheck(
 
   // Auto-recover: one targeted re-pull per missing feed (not the whole pull), so
   // a single stale feed re-pulls just that feed. The re-pull targets yesterday
-  // (the day a morning pull reflects); enqueue is idempotent per property+feed.
+  // (the day a morning pull reflects); enqueue is idempotent per property+feed —
+  // so running this check every ~15 min re-queues a still-missing feed each time
+  // the previous job has finished, without ever stacking duplicates.
+  //
+  // Automatic re-pulls fire only inside the morning recovery window
+  // (push + delay … push + window). A manual "Run check now" ignores the window
+  // and acts immediately; outside it the cron still records + emails new gaps.
+  const inWindow =
+    trigger === "manual" ||
+    inRecoveryWindow(witaMinuteOfDay(nowMs), recoveryStartMinute(), recoveryEndMinute());
   const recovered: RescrapeOutcome[] = [];
-  if (autoRecover && openGapKeys.length > 0) {
+  if (autoRecover && inWindow && openGapKeys.length > 0) {
     for (const k of openGapKeys) {
       const p = parseGapKey(k);
       if (!p) continue;

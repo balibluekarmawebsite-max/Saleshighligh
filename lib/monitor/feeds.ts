@@ -82,19 +82,44 @@ export function feedByKey(key: string): DailyFeedDef | undefined {
 export const DAILY_FEED_ACTIONS: string[] = DAILY_FEEDS.map((f) => f.auditAction);
 
 /**
- * The WITA hour by which the morning pulls are expected. Before this, a feed
- * that hasn't arrived is "pending", not a gap — so an early/manual check can't
- * mistake "not pulled yet" for "failed". The pulls land by ~07:00 and the
- * scheduled check runs at 09:00, so 08:00 gives an hour of slack. Overridable
- * with SCRAPER_EXPECT_BY_HOUR (0–23).
+ * Recovery-window timing (all WITA, as minute-of-day). The morning VHP pull is
+ * expected to have pushed by ~`SCRAPER_PUSH_BY_HOUR` (default 07:00). A feed that
+ * still hasn't arrived `SCRAPER_RECOVERY_DELAY_MIN` (default 15) minutes later is
+ * a gap: the team is emailed once and — when the scheduled check runs every ~15
+ * min and SCRAPER_AUTO_RECOVER is on — a re-pull is queued, then re-queued each
+ * run until the feed lands or we pass the end of the window
+ * (`SCRAPER_RECOVERY_WINDOW_MIN`, default 240 = 4h after the push ≈ 11:00). Before
+ * the start minute a no-show is "pending", not a gap, so an early/manual check
+ * can't mistake "not pulled yet" for "failed".
  */
-export const DAILY_EXPECTED_BY_HOUR_DEFAULT = 8;
+export const DAILY_PUSH_BY_HOUR_DEFAULT = 7;
+export const RECOVERY_DELAY_MIN_DEFAULT = 15;
+export const RECOVERY_WINDOW_MIN_DEFAULT = 240;
 
-/** The configured morning-cutoff hour (env override, clamped to 0–23). */
-export function dailyExpectedByHour(): number {
-  const raw = Number(process.env.SCRAPER_EXPECT_BY_HOUR);
-  if (!Number.isInteger(raw) || raw < 0 || raw > 23) return DAILY_EXPECTED_BY_HOUR_DEFAULT;
-  return raw;
+function intEnv(name: string, def: number, min: number, max: number): number {
+  const raw = Number(process.env[name]);
+  return Number.isInteger(raw) && raw >= min && raw <= max ? raw : def;
+}
+
+/** WITA minute-of-day the morning pull is expected to have pushed by (default 07:00 = 420). */
+function pushByMinute(): number {
+  return intEnv("SCRAPER_PUSH_BY_HOUR", DAILY_PUSH_BY_HOUR_DEFAULT, 0, 23) * 60;
+}
+
+/** First WITA minute-of-day a still-missing feed is a gap (push + delay; default 07:15 = 435). */
+export function recoveryStartMinute(): number {
+  return pushByMinute() + intEnv("SCRAPER_RECOVERY_DELAY_MIN", RECOVERY_DELAY_MIN_DEFAULT, 1, 180);
+}
+
+/** Last WITA minute-of-day auto re-pulls keep firing (push + window; default 11:00 = 660). */
+export function recoveryEndMinute(): number {
+  return pushByMinute() + intEnv("SCRAPER_RECOVERY_WINDOW_MIN", RECOVERY_WINDOW_MIN_DEFAULT, 15, 1200);
+}
+
+/** "HH:MM" label for the recovery start, for the admin page. */
+export function recoveryStartLabel(): string {
+  const m = recoveryStartMinute();
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
 /** Look up a feed definition by audit action. */

@@ -5,6 +5,7 @@ import {
   classifyDailyFeed,
   diffNewGaps,
   gapKey,
+  inRecoveryWindow,
   isGap,
   isSnapshotStale,
   parseGapKey,
@@ -69,6 +70,25 @@ describe("isSnapshotStale", () => {
   it("is false before the morning cutoff regardless of the snapshot (mirrors pending)", () => {
     expect(isSnapshotStale("2026-12-05", "2026-12-07", false)).toBe(false);
     expect(isSnapshotStale(null, "2026-12-07", false)).toBe(false);
+  });
+});
+
+describe("inRecoveryWindow", () => {
+  // defaults: push 07:00 (420), start 07:15 (435), end 11:00 (660)
+  const START = 7 * 60 + 15;
+  const END = 11 * 60;
+  it("is false before the recovery start (push not yet overdue)", () => {
+    expect(inRecoveryWindow(7 * 60, START, END)).toBe(false); // 07:00
+    expect(inRecoveryWindow(7 * 60 + 14, START, END)).toBe(false); // 07:14
+  });
+  it("is true at the start and through the window", () => {
+    expect(inRecoveryWindow(START, START, END)).toBe(true); // 07:15 — first re-pull
+    expect(inRecoveryWindow(9 * 60, START, END)).toBe(true); // 09:00
+    expect(inRecoveryWindow(END, START, END)).toBe(true); // 11:00 — last re-pull
+  });
+  it("is false after the window ends (email-only, no more re-pulls)", () => {
+    expect(inRecoveryWindow(END + 1, START, END)).toBe(false); // 11:01
+    expect(inRecoveryWindow(14 * 60, START, END)).toBe(false); // 14:00
   });
 });
 

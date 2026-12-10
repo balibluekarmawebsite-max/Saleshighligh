@@ -1,11 +1,12 @@
 [Unit]
-Description=Run the BK scraper-health check every morning (09:00 WITA)
+Description=Run the BK scraper-health check every ~15 min during the morning recovery window (WITA)
 
 [Timer]
-# A couple of hours after the 07:00 scraper pulls + daily email, so a missing
-# feed is caught — and (when SCRAPER_AUTO_RECOVER is on) a re-pull is queued —
-# while the office PC is still awake.
-OnCalendar=*-*-* 09:00:00 Asia/Makassar
+# Every 15 minutes from 07:00 to 11:45 WITA. A feed still missing 15 min after the
+# ~07:00 pull is flagged, the team is emailed once, and (when SCRAPER_AUTO_RECOVER
+# is on) a re-pull is queued — and re-queued each run until the feed lands or the
+# recovery window ends (~11:00) — while the office PC is still awake.
+OnCalendar=*-*-* 07,08,09,10,11:00/15:00 Asia/Makassar
 # Catch up a run the box missed while powered off.
 Persistent=true
 

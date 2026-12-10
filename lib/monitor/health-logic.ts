@@ -61,6 +61,16 @@ export function isSnapshotStale(
   return latestSnapshotDate == null || latestSnapshotDate < yesterdayWita;
 }
 
+/**
+ * Whether an automatic re-pull may fire now: at or past the recovery start AND at
+ * or before the recovery end (all WITA minute-of-day). Pure — the caller passes
+ * the current minute and the configured bounds. Outside the window the check
+ * still records + emails, but does not keep queuing re-pulls.
+ */
+export function inRecoveryWindow(nowMinWita: number, startMin: number, endMin: number): boolean {
+  return nowMinWita >= startMin && nowMinWita <= endMin;
+}
+
 /** Stable key for one gap, used for de-duplication and re-scrape idempotency. */
 export function gapKey(
   propertyCode: string,

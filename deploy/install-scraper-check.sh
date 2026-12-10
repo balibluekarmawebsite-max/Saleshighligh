@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Turnkey installer for the 09:00 WITA scraper-health check. Installs the systemd
+# Turnkey installer for the scraper-health check (every ~15 min, 07:00-11:45 WITA,
+# so a missed morning push is re-pulled within ~15 min). Installs the systemd
 # service + timer and reuses the app's CRON_SECRET (same one the daily-report and
 # weekly-sync timers use). The check reuses the Daily Report's SMTP + recipient
 # config for its alert email, so nothing extra is needed to send alerts.
@@ -49,9 +50,9 @@ chmod 600 /etc/systemd/system/bk-scraper-check.service
 cp "$APP/deploy/bk-scraper-check.timer" /etc/systemd/system/bk-scraper-check.timer 2>/dev/null \
   || tee /etc/systemd/system/bk-scraper-check.timer >/dev/null <<'UNIT'
 [Unit]
-Description=Run the BK scraper-health check every morning (09:00 WITA)
+Description=Run the BK scraper-health check every ~15 min during the morning recovery window (WITA)
 [Timer]
-OnCalendar=*-*-* 09:00:00 Asia/Makassar
+OnCalendar=*-*-* 07,08,09,10,11:00/15:00 Asia/Makassar
 Persistent=true
 [Install]
 WantedBy=timers.target

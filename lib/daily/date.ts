@@ -25,6 +25,12 @@ export function witaHour(nowMs: number): number {
   return new Date(nowMs + WITA_OFFSET_MS).getUTCHours();
 }
 
+/** The WITA wall-clock minute-of-day (0–1439) at `nowMs` — e.g. 07:15 → 435. */
+export function witaMinuteOfDay(nowMs: number): number {
+  const d = new Date(nowMs + WITA_OFFSET_MS);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
 /**
  * Yesterday's date in WITA — the last fully-closed day for a Bali property. An
  * occupancy reading pulled this morning reflects the books as of yesterday's

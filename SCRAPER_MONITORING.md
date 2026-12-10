@@ -29,9 +29,11 @@ queued VHP Section B/C scrape jobs — shown on the page from the last
 `weekly_auto_sync` run and the scrape-job queue.
 
 A feed is a **gap** when no successful push landed for today (WITA) **and** we're
-past the morning cutoff (`SCRAPER_EXPECT_BY_HOUR`, default **08:00 WITA**). Before
-the cutoff a not-yet-arrived feed shows as **pending**, not a gap — so an early or
-manual check can't mistake "not pulled yet" for "failed".
+past the **recovery start** — `SCRAPER_RECOVERY_DELAY_MIN` (default **15**) minutes
+after the morning pull is due (`SCRAPER_PUSH_BY_HOUR`, default **07:00**), i.e.
+**07:15 WITA** by default. Before that a not-yet-arrived feed shows as **pending**,
+not a gap — so an early or manual check can't mistake "not pulled yet" for
+"failed".
 
 **Occupancy also gaps on stale _data_, not only a missing push.** The Occupancy
 feed is backed by stored snapshots, so it is additionally flagged **stale** when
@@ -47,8 +49,14 @@ shows the explicit latest-snapshot-date line per property.
 
 ## 2. The scheduled check
 
-`/api/cron/scraper-check` runs daily at **09:00 WITA** (systemd timer
-`bk-scraper-check.timer`), a couple of hours after the 07:00 pulls. Each run:
+`/api/cron/scraper-check` runs **every ~15 min from 07:00 to 11:45 WITA** (systemd
+timer `bk-scraper-check.timer`), starting right after the ~07:00 pulls. A feed
+still missing at **07:15** is emailed once and — when `SCRAPER_AUTO_RECOVER` is on
+— a re-pull is queued and **re-queued each run** (idempotent per property+feed) until
+the feed lands or the **recovery window** ends (`SCRAPER_RECOVERY_WINDOW_MIN`,
+default **240** min after the push ≈ **11:00 WITA**), after which the check is
+record+email only. A manual **Run check now** ignores the window and re-pulls
+immediately. Each run:
 
 1. Computes the health of every daily feed.
 2. Emails a gap **once per day** — it de-dups against gaps that were already
@@ -152,7 +160,7 @@ npm install
 npx prisma migrate deploy            # scraper_check_runs + scrape_jobs.feed
 npm run build
 sudo systemctl restart bk-dashboard
-sudo bash deploy/install-scraper-check.sh   # 09:00 WITA timer (first time only)
+sudo bash deploy/install-scraper-check.sh   # every-15-min recovery timer (first time only)
 ```
 
 Confirm the route is live: `curl -i http://127.0.0.1:3000/api/cron/scraper-check`

@@ -89,7 +89,7 @@ export default async function ScraperHealthPage() {
   );
   const queueConfigured = h.weekly.configured.scrapeQueue;
 
-  const cutoff = `${String(h.expectByHour).padStart(2, "0")}:00 WITA`;
+  const cutoff = `${h.expectByLabel} WITA`;
   const banner = !h.expectedArrived
     ? {
         tone: "info",
@@ -265,7 +265,7 @@ export default async function ScraperHealthPage() {
             Check &amp; configuration
           </h3>
           <div className="mt-2 divide-y divide-border/60">
-            <Row label="Schedule" value="Daily at 09:00 WITA" />
+            <Row label="Schedule" value="Every 15 min · 07:00–11:45 WITA" />
             <Row
               label="Cron secret"
               value={

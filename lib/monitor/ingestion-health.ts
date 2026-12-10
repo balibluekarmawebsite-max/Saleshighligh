@@ -15,7 +15,7 @@
 
 import { unstable_noStore as noStore } from "next/cache";
 
-import { witaDateIso, witaHour } from "@/lib/daily/date";
+import { witaDateIso, witaMinuteOfDay } from "@/lib/daily/date";
 import {
   classifyDailyFeed,
   gapKey,
@@ -27,7 +27,8 @@ import {
 import {
   DAILY_FEEDS,
   DAILY_FEED_ACTIONS,
-  dailyExpectedByHour,
+  recoveryStartLabel,
+  recoveryStartMinute,
   type DailyFeedKey,
 } from "@/lib/monitor/feeds";
 import {
@@ -95,8 +96,8 @@ export interface ScraperHealth {
   yesterdayWita: string;
   /** True once we're past the morning cutoff, so a no-show counts as a gap. */
   expectedArrived: boolean;
-  /** The WITA cutoff hour a morning pull is expected by. */
-  expectByHour: number;
+  /** The WITA "HH:MM" by which a morning pull is expected (the gap cutoff). */
+  expectByLabel: string;
   dailyFeeds: DailyFeedHealth[];
   freshness: PropertyDataFreshness[];
   /** All gaps (critical + secondary) as keys, deduped, for the alert + de-dup. */
@@ -170,8 +171,8 @@ export async function getScraperHealth(
   noStore();
   const todayWita = witaDateIso(nowMs, 0);
   const yesterdayWita = witaDateIso(nowMs, -1);
-  const expectByHour = dailyExpectedByHour();
-  const expectedArrived = witaHour(nowMs) >= expectByHour;
+  const expectByLabel = recoveryStartLabel();
+  const expectedArrived = witaMinuteOfDay(nowMs) >= recoveryStartMinute();
 
   const [props, auditRows, snapMax, weeklyRow, recentJobs, recentRuns] =
     await Promise.all([
@@ -294,7 +295,7 @@ export async function getScraperHealth(
     todayWita,
     yesterdayWita,
     expectedArrived,
-    expectByHour,
+    expectByLabel,
     dailyFeeds,
     freshness,
     openGapKeys,
