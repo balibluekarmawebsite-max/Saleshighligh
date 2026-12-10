@@ -331,8 +331,8 @@ export default async function ScraperHealthPage() {
             <div className="mt-4 border-t border-border pt-4">
               <RunCheckButton />
               <p className="mt-2 text-xs text-muted-foreground">
-                Runs the same check the 09:00 timer does: records gaps, emails
-                new ones, and (if auto-recover is on) queues re-pulls.
+                Runs the same check the scheduled timer does: records gaps,
+                emails new ones, and (if auto-recover is on) queues re-pulls.
               </p>
             </div>
           ) : null}
