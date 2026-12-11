@@ -315,28 +315,28 @@ function adsDashboardBlock(ws: ExcelJS.Worksheet, ads: WeeklyAdsData, ncol: numb
   }
   ws.addRow([]);
 
-  // Spend by platform — in-cell data bars behind Spend / Revenue / ROAS.
+  // Spend by platform — in-cell data bars behind Spend. Per-platform revenue /
+  // conversions / ROAS are intentionally omitted: conversion tracking is not yet
+  // reliable per platform, so only the blended figures (in the KPI grid above)
+  // carry revenue / ROAS for the report.
   if (ads.platforms.length > 0) {
     const gvm = ws.addRow(["Spend by platform"]);
     gvm.getCell(1).font = { name: FONT, bold: true, size: 11, color: { argb: TEAL } };
     const vcols: Col[] = [
       { h: "Platform", w: 20, a: "L" },
       { h: "Spend", w: 16, a: "R", f: MONEY },
-      { h: "Revenue", w: 16, a: "R", f: MONEY },
-      { h: "Conv.", w: 10, a: "R", f: NUM },
-      { h: "ROAS", w: 10, a: "R", f: '0.00"×"' },
     ];
     const vh = ws.addRow(vcols.map((c) => c.h));
     vh.eachCell((cell, col) => headerCell(cell, vcols[col - 1]?.a ?? "L"));
     const firstRow = ws.rowCount + 1;
     for (const p of ads.platforms) {
       const name = p.label.replace(/\s*\(.*\)\s*$/, ""); // "Meta (Facebook / Instagram)" → "Meta"
-      const row = ws.addRow([name, money(p.spend), money(p.revenue), p.conversions, p.roas]);
+      const row = ws.addRow([name, money(p.spend)]);
       row.eachCell((cell, col) => dataCell(cell, vcols[col - 1]!));
     }
     const lastRow = ws.rowCount;
     if (lastRow >= firstRow) {
-      for (const colLetter of ["B", "C", "E"]) {
+      for (const colLetter of ["B"]) {
         ws.addConditionalFormatting({
           ref: `${colLetter}${firstRow}:${colLetter}${lastRow}`,
           rules: [

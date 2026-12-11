@@ -232,9 +232,12 @@ export default async function WeeklyPrintPage({
             {ads.window.from ? ` · Window ${ads.window.from} → ${ads.window.to}` : ""}
           </p>
           {ads.platforms.length > 0 && (
+            // Per-platform conversions / attributed revenue / ROAS are omitted:
+            // conversion tracking is not yet reliable per platform, so only the
+            // blended figures above carry revenue / ROAS for the report.
             <Table
-              head={["Platform", "Spend", "Conversions", "Attributed Rev", "ROAS", "CTR", "CPC"]}
-              rows={ads.platforms.map((p) => [p.label, money(p.spend), num(p.conversions), money(p.revenue), roas(p.roas), share(p.ctr), money(p.cpc)])}
+              head={["Platform", "Spend", "CTR", "CPC"]}
+              rows={ads.platforms.map((p) => [p.label, money(p.spend), share(p.ctr), money(p.cpc)])}
             />
           )}
           {ads.summary && <p className="prose">{ads.summary.headline}</p>}

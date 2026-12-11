@@ -291,10 +291,13 @@ export async function buildWeeklyDocx(
       }),
     );
     if (ads.platforms.length > 0) {
+      // Per-platform conversions / attributed revenue / ROAS are intentionally
+      // omitted: conversion tracking is not yet reliable per platform, so only the
+      // blended figures above carry revenue / ROAS for the report.
       children.push(
         table(
-          ["Platform", "Spend", "Conversions", "Attributed Rev", "ROAS", "CTR", "CPC"],
-          ads.platforms.map((p) => [p.label, money(p.spend), num(p.conversions), money(p.revenue), roas(p.roas), share(p.ctr), money(p.cpc)]),
+          ["Platform", "Spend", "CTR", "CPC"],
+          ads.platforms.map((p) => [p.label, money(p.spend), share(p.ctr), money(p.cpc)]),
         ),
       );
     }

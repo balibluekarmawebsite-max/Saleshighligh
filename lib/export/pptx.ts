@@ -782,12 +782,13 @@ function adsBlock(
       head("Impr.", "right"),
       head("Clicks", "right"),
       head("Reach", "right"),
-      head("Conv.", "right"),
       head("CTR", "right"),
       head("CPC", "right"),
-      head("Revenue", "right"),
     ],
   ];
+  // Per-platform conversions / attributed revenue / ROAS are omitted (that
+  // attribution tracking is unreliable); global revenue + ROAS stay in the KPI
+  // strip above.
   for (const p of ads.platforms) {
     rows.push([
       td(adsLabel(p.platform)),
@@ -795,10 +796,8 @@ function adsBlock(
       td(num(p.impressions), "right"),
       td(num(p.clicks), "right"),
       td(p.reach != null ? num(p.reach) : "—", "right"),
-      td(p.conversions != null ? num(p.conversions) : "—", "right"),
       td(p.ctr != null ? formatPercent(p.ctr) : "—", "right"),
       td(money(p.cpc), "right"),
-      td(money(p.trackedRevenue), "right"),
     ]);
   }
   addTable(slide, rows, 2.0, undefined, 9);

@@ -338,15 +338,7 @@ export default async function PrintPage({
             · Clicks {num(marketing.ads.totalClicks)}
           </p>
           <Table
-            head={[
-              "Platform",
-              "Spend",
-              "Impr.",
-              "Clicks",
-              "CTR",
-              "CPC",
-              "Revenue",
-            ]}
+            head={["Platform", "Spend", "Impr.", "Clicks", "CTR", "CPC"]}
             rows={marketing.ads.platforms.map((p) => [
               p.platform,
               money(p.spend),
@@ -354,7 +346,6 @@ export default async function PrintPage({
               num(p.clicks),
               p.ctr != null ? formatPercent(p.ctr) : "—",
               money(p.cpc),
-              money(p.trackedRevenue),
             ])}
           />
         </Section>
