@@ -102,15 +102,18 @@ export function DeadlinesBoard({
     [raw, today, filters],
   );
 
+  // Note: the shared Owner dropdown is drawn from the deadline facet, which
+  // includes task assignees (not just project owners), so it isn't applied here
+  // — this project-level section filters by the unambiguous Unit + its own date
+  // range only. Owner selection still governs the deadline buckets below.
   const projectTimelines = useMemo(
     () =>
       buildProjectTimelines(timelines, today, {
-        owner: filters.owner,
         unit: filters.unit,
         from: range.from || null,
         to: range.to || null,
       }),
-    [timelines, today, filters, range],
+    [timelines, today, filters.unit, range],
   );
 
   function refresh() {

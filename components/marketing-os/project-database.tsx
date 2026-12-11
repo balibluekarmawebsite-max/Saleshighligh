@@ -110,7 +110,9 @@ function emptyEditor(): Editor {
     stage: "Brief",
     status: "ON_TRACK",
     progress: 0,
-    autoProgress: false,
+    // Default new projects to timeline-driven progress so ticking a phase moves
+    // the % out of the box. Can be turned off per project to set the % by hand.
+    autoProgress: true,
     assigneeIds: [],
     due: "",
     notes: null,
