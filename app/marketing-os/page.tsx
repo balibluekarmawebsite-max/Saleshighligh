@@ -199,7 +199,7 @@ export default async function MarketingOsHome() {
         </div>
       </section>
 
-      {/* Prototype note */}
+      {/* Data-source note */}
       <p className="rounded-md border border-dashed border-glass-border bg-background/40 px-4 py-3 text-xs text-muted-foreground">
         {status}. All figures are realistic placeholders — each module will read
         from its noted live source (Meta &amp; Google Ads, VHP revenue, the

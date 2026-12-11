@@ -4,11 +4,11 @@
 
 -- Properties
 INSERT INTO "properties" ("id","code","name","restaurantName","spaName","roomCount","area","createdAt","updatedAt") VALUES
-  ('prop_bkds', 'BKDS', 'Blue Karma Dijiwa Seminyak', 'BKeto', 'Mudara', 18, 'Seminyak', now(), now())
+  ('prop_bkds', 'BKDS', 'Blue Karma Seminyak', 'BKeto', 'Mudara', 18, 'Seminyak', now(), now())
 ON CONFLICT ("code") DO UPDATE SET "name"=EXCLUDED."name", "restaurantName"=EXCLUDED."restaurantName", "spaName"=EXCLUDED."spaName", "roomCount"=EXCLUDED."roomCount", "area"=EXCLUDED."area", "updatedAt"=now();
 
 INSERT INTO "properties" ("id","code","name","restaurantName","spaName","roomCount","area","createdAt","updatedAt") VALUES
-  ('prop_bkdu', 'BKDU', 'Blue Karma Dijiwa Ubud', 'Botanist', 'Flying Bamboo', 20, 'Ubud', now(), now())
+  ('prop_bkdu', 'BKDU', 'Blue Karma Ubud', 'Botanist', 'Flying Bamboo', 20, 'Ubud', now(), now())
 ON CONFLICT ("code") DO UPDATE SET "name"=EXCLUDED."name", "restaurantName"=EXCLUDED."restaurantName", "spaName"=EXCLUDED."spaName", "roomCount"=EXCLUDED."roomCount", "area"=EXCLUDED."area", "updatedAt"=now();
 
 INSERT INTO "properties" ("id","code","name","restaurantName","spaName","roomCount","area","createdAt","updatedAt") VALUES

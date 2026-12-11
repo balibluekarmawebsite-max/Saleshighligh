@@ -18,8 +18,8 @@ Report language is **English**. Currency is **IDR**.
 
 | Code | Property                        | Location       | Restaurant | Spa           |
 | ---- | ------------------------------- | -------------- | ---------- | ------------- |
-| BKDS | Blue Karma Dijiwa Seminyak      | Seminyak, Bali | BKeto      | Mudara        |
-| BKDU | Blue Karma Dijiwa Ubud          | Ubud, Bali     | Botanist   | Flying Bamboo |
+| BKDS | Blue Karma Seminyak             | Seminyak, Bali | BKeto      | Mudara        |
+| BKDU | Blue Karma Ubud                 | Ubud, Bali     | Botanist   | Flying Bamboo |
 | BKV  | Blue Karma Village              | Bali           | Hiiragi    | Heiwa         |
 
 ### Monthly report sections

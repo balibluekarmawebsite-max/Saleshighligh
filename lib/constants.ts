@@ -20,7 +20,7 @@ export interface PropertyInfo {
 export const PROPERTIES: readonly PropertyInfo[] = [
   {
     code: "BKDS",
-    name: "Blue Karma Dijiwa Seminyak",
+    name: "Blue Karma Seminyak",
     area: "Seminyak",
     restaurant: "BKeto",
     spa: "Mudara",
@@ -28,7 +28,7 @@ export const PROPERTIES: readonly PropertyInfo[] = [
   },
   {
     code: "BKDU",
-    name: "Blue Karma Dijiwa Ubud",
+    name: "Blue Karma Ubud",
     area: "Ubud",
     restaurant: "Botanist",
     spa: "Flying Bamboo",

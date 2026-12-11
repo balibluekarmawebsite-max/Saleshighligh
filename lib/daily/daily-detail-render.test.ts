@@ -38,7 +38,9 @@ const sample: DailyDetailData = {
 
 describe("renderDailyDetailEmail", () => {
   it("renders the long-form report in text + html", () => {
-    const out = renderDailyDetailEmail(sample, { dashboardUrl: "https://dash.example.com/daily" });
+    const out = renderDailyDetailEmail(sample, {
+      dashboardUrl: "https://dash.example.com/daily",
+    });
     expect(out.subject).toContain("29 October 2026");
     // Text mirrors the team's manual format.
     expect(out.text).toContain("BLUE KARMA VILLAGE");
@@ -62,9 +64,16 @@ describe("renderDailyDetailEmail", () => {
       refDate: "2026-10-29",
       properties: [
         {
-          code: "BKDS", name: "Blue Karma Dijiwa Seminyak", roomCount: 18, refDate: "2026-10-29",
-          pickupTotal: 0, cancelTotal: 0, onHand: [],
-          pickupOtaOffline: [], pickupDirect: [], cancelByAgent: [],
+          code: "BKDS",
+          name: "Blue Karma Seminyak",
+          roomCount: 18,
+          refDate: "2026-10-29",
+          pickupTotal: 0,
+          cancelTotal: 0,
+          onHand: [],
+          pickupOtaOffline: [],
+          pickupDirect: [],
+          cancelByAgent: [],
           flow: [{ heading: "Today", arrival: null, departure: null }],
         },
       ],

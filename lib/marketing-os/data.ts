@@ -291,9 +291,9 @@ export interface MosAssetItem {
 
 export const MOS_DATA = {
   asOf: "December 2026",
-  /** Fixed "today" for the prototype so derived buckets stay stable over time. */
+  /** Fixed "today" so derived buckets stay stable over time. */
   asOfDate: "2026-12-08",
-  status: "Interactive prototype — sample data",
+  status: "Sample data",
 
   /** Source: Ads dashboards + VHP revenue export. */
   kpis: [

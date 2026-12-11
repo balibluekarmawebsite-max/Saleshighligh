@@ -211,7 +211,7 @@ Rules:
 - Quote ONLY the figures in the context. Do not invent last-year numbers.
 - No markdown bold, no headings beyond the three labels, no preamble.`,
 
-  GROUP_SUMMARY: `Write a one-page executive brief for management comparing the three Blue Karma properties — BKDS (Dijiwa Seminyak), BKDU (Dijiwa Ubud) and BKV (Village). Structure it as roughly five short paragraphs:
+  GROUP_SUMMARY: `Write a one-page executive brief for management comparing the three Blue Karma properties — BKDS (Seminyak), BKDU (Ubud) and BKV (Village). Structure it as roughly five short paragraphs:
 1. Consolidated Group performance versus budget (total revenue, occupancy, ADR, RevPAR), citing the group figures.
 2. Which property led and which lagged on revenue achievement, with the exact figures.
 3. Explicitly separate SHARED headwinds or tailwinds (market-wide factors affecting all three) from PROPERTY-SPECIFIC issues.
