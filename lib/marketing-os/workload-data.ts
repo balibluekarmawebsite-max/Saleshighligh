@@ -8,6 +8,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignees } from "@/lib/marketing-os/projects";
 import {
   PRIORITY_WEIGHT,
   type LoadAtom,
@@ -31,7 +32,7 @@ export async function listWorkloadAtoms(): Promise<LoadAtom[]> {
       tasks: {
         where: { done: false },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        select: { title: true, assignee: true, due: true },
+        select: { title: true, assignees: true, assignee: true, due: true },
       },
     },
   });
@@ -50,17 +51,23 @@ export async function listWorkloadAtoms(): Promise<LoadAtom[]> {
       priority: p.priority,
     });
     for (const t of p.tasks) {
-      atoms.push({
-        person: clean(t.assignee),
-        kind: "task",
-        weight: PRIORITY_WEIGHT[p.priority],
-        projectId: p.id,
-        projectName: p.name,
-        title: t.title,
-        unit: p.unit,
-        due: ymd(t.due),
-        priority: p.priority,
-      });
+      // One atom per person in charge (each carries the phase's full weight);
+      // an unassigned phase still contributes one unassigned atom.
+      const people = taskAssignees(t);
+      const owners: (string | null)[] = people.length > 0 ? people : [null];
+      for (const person of owners) {
+        atoms.push({
+          person: clean(person),
+          kind: "task",
+          weight: PRIORITY_WEIGHT[p.priority],
+          projectId: p.id,
+          projectName: p.name,
+          title: t.title,
+          unit: p.unit,
+          due: ymd(t.due),
+          priority: p.priority,
+        });
+      }
     }
   }
   return atoms;

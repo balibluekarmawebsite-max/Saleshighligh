@@ -8,6 +8,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignees } from "@/lib/marketing-os/projects";
 import type { RawDeadline } from "@/lib/marketing-os/deadlines";
 
 function ymd(d: Date | null): string | null {
@@ -25,6 +26,7 @@ export async function listRawDeadlines(): Promise<RawDeadline[]> {
           id: true,
           title: true,
           done: true,
+          assignees: true,
           assignee: true,
           due: true,
         },
@@ -58,8 +60,8 @@ export async function listRawDeadlines(): Promise<RawDeadline[]> {
         projectId: p.id,
         projectName: p.name,
         unit: p.unit,
-        // The person on the hook for a task is its assignee, else the project owner.
-        owner: t.assignee ?? p.owner,
+        // The person on the hook for a task is its first assignee, else the project owner.
+        owner: taskAssignees(t)[0] ?? p.owner,
         priority: p.priority,
         status: p.status,
         due: ymd(t.due),

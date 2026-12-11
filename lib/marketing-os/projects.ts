@@ -146,7 +146,8 @@ export interface ProjectTaskRow {
   id: string;
   title: string;
   done: boolean;
-  assignee: string | null;
+  /** Names of the people in charge of this phase (0 or more). */
+  assignees: string[];
   due: string | null;
 }
 
@@ -171,8 +172,37 @@ export interface ProjectThread {
 }
 export interface TaskDraft {
   title: string;
-  assignee: string | null;
+  /** People in charge of this phase — cleaned, de-duplicated, order kept. */
+  assignees: string[];
   due: string | null;
+}
+
+/**
+ * The people on a phase. Prefers the multi-value `assignees`; falls back to the
+ * legacy single `assignee` column for rows written before multi-assignee. Always
+ * trimmed, non-empty, de-duplicated (case-insensitively), order preserved.
+ */
+export function taskAssignees(t: {
+  assignees?: string[] | null;
+  assignee?: string | null;
+}): string[] {
+  const raw =
+    t.assignees && t.assignees.length > 0
+      ? t.assignees
+      : t.assignee
+        ? [t.assignee]
+        : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const name of raw) {
+    const clean = String(name ?? "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
 }
 
 /** Progress from a task checklist: done / total, rounded; 0 when there are none. */
@@ -184,15 +214,21 @@ export function computeAutoProgress(tasks: { done: boolean }[]): number {
 /** Validate + clean one task; null when it has no title. */
 export function normalizeTaskDraft(raw: {
   title?: unknown;
+  assignees?: unknown;
   assignee?: unknown;
   due?: unknown;
 }): TaskDraft | null {
   const title = String(raw.title ?? "").trim();
   if (!title) return null;
   const dueRaw = String(raw.due ?? "").trim();
+  const assigneesRaw = Array.isArray(raw.assignees)
+    ? (raw.assignees as unknown[])
+    : raw.assignee != null
+      ? [raw.assignee]
+      : [];
   return {
     title,
-    assignee: (String(raw.assignee ?? "").trim() || null) as string | null,
+    assignees: taskAssignees({ assignees: assigneesRaw.map((a) => String(a)) }),
     due: dueRaw && isValidYmd(dueRaw) ? dueRaw : null,
   };
 }

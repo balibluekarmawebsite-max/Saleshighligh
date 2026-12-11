@@ -97,6 +97,11 @@ export function TimelineBar({
                   {fmtShort(s.due)}
                 </span>
               )}
+              {s.assignees.length > 0 && (
+                <span className="text-muted-foreground/70">
+                  · {s.assignees.join(", ")}
+                </span>
+              )}
             </li>
           ))}
         </ul>

@@ -258,6 +258,36 @@ export function DeadlinesBoard({
             v === "due" ? "Due date" : v === "owner" ? "Owner" : "Unit"
           }
         />
+        <div className="inline-flex items-center gap-1.5 rounded-md border border-glass-border bg-glass-strong px-2.5 py-1.5 shadow-soft backdrop-blur">
+          <CalendarRange className="h-3.5 w-3.5 text-brand-teal" aria-hidden />
+          <span className="text-xs text-muted-foreground">From</span>
+          <input
+            type="date"
+            value={range.from}
+            max={range.to || undefined}
+            onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+            aria-label="Filter projects created or due from"
+            className="bg-transparent text-xs font-medium text-foreground outline-none"
+          />
+          <span className="text-xs text-muted-foreground">To</span>
+          <input
+            type="date"
+            value={range.to}
+            min={range.from || undefined}
+            onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+            aria-label="Filter projects created or due to"
+            className="bg-transparent text-xs font-medium text-foreground outline-none"
+          />
+          {(range.from || range.to) && (
+            <button
+              type="button"
+              onClick={() => setRange({ from: "", to: "" })}
+              className="rounded px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Clear
+            </button>
+          )}
+        </div>
         <span className="ml-auto text-xs text-muted-foreground">
           as of {fmtDate(today)}
         </span>
@@ -277,71 +307,65 @@ export function DeadlinesBoard({
       )}
 
       {/* Project timelines — each project's checklist as a segmented bar */}
-      {timelines.length > 0 && (
-        <section className="rounded-card border border-glass-border bg-glass-strong p-5 shadow-soft backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <CalendarRange className="h-4 w-4 text-brand-teal" />
-              Project timelines{" "}
-              <span className="text-muted-foreground">
-                ({projectTimelines.total})
-              </span>
+      <section className="rounded-card border border-glass-border bg-glass-strong p-5 shadow-soft backdrop-blur">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <CalendarRange className="h-4 w-4 text-brand-teal" />
+            Project timelines{" "}
+            <span className="text-muted-foreground">
+              ({projectTimelines.total})
+            </span>
+          </p>
+          <TimelineLegend />
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Each project&rsquo;s checklist as a segmented bar — orange overdue,
+          yellow pending, green done. Use the From / To dates above to trace
+          projects by their creation date or deadline.
+        </p>
+        {timelines.length === 0 ? (
+          <div className="mt-4 rounded-md border border-dashed border-glass-border px-3 py-8 text-center">
+            <p className="text-sm font-medium text-foreground">
+              No project timelines yet
             </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <TimelineLegend />
-              <label className="inline-flex items-center gap-1.5 rounded-md border border-glass-border bg-card px-2 py-1">
-                <span className="text-muted-foreground">From</span>
-                <input
-                  type="date"
-                  value={range.from}
-                  max={range.to || undefined}
-                  onChange={(e) =>
-                    setRange((r) => ({ ...r, from: e.target.value }))
-                  }
-                  className="bg-transparent text-xs text-foreground outline-none"
-                />
-              </label>
-              <label className="inline-flex items-center gap-1.5 rounded-md border border-glass-border bg-card px-2 py-1">
-                <span className="text-muted-foreground">To</span>
-                <input
-                  type="date"
-                  value={range.to}
-                  min={range.from || undefined}
-                  onChange={(e) =>
-                    setRange((r) => ({ ...r, to: e.target.value }))
-                  }
-                  className="bg-transparent text-xs text-foreground outline-none"
-                />
-              </label>
-              {(range.from || range.to) && (
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+              Open a project in the Project Database and add its phases
+              (Planning, Design, Publish…) with deadlines. Each project&rsquo;s
+              checklist then appears here as a segmented progress bar.
+            </p>
+            <Link
+              href="/marketing-os/projects"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-brand-teal px-3 py-1.5 text-xs font-medium text-brand-teal transition-colors hover:bg-brand-teal/10"
+            >
+              <FolderKanban className="h-3.5 w-3.5" /> Add phases in the Project
+              Database
+            </Link>
+          </div>
+        ) : projectTimelines.timelines.length === 0 ? (
+          <p className="mt-4 rounded-md border border-dashed border-glass-border px-3 py-6 text-center text-xs text-muted-foreground">
+            No projects match the current filters or date range.
+            {(range.from || range.to) && (
+              <>
+                {" "}
                 <button
                   type="button"
                   onClick={() => setRange({ from: "", to: "" })}
-                  className="rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="font-medium text-brand-teal hover:underline"
                 >
-                  Clear
+                  Clear the date range
                 </button>
-              )}
-            </div>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Each project&rsquo;s checklist as a segmented bar — orange overdue,
-            yellow pending, green done. The date range traces projects by their
-            creation date or deadline.
+                .
+              </>
+            )}
           </p>
-          {projectTimelines.timelines.length === 0 ? (
-            <p className="mt-4 rounded-md border border-dashed border-glass-border px-3 py-6 text-center text-xs text-muted-foreground">
-              No projects match the current filters or date range.
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {projectTimelines.timelines.map((t) => (
-                <ProjectTimelineCard key={t.projectId} t={t} />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+        ) : (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {projectTimelines.timelines.map((t) => (
+              <ProjectTimelineCard key={t.projectId} t={t} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {nothing ? (
         <div className="rounded-card border border-dashed border-glass-border bg-glass-strong p-10 text-center shadow-soft backdrop-blur">

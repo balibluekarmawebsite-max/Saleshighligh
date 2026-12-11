@@ -18,6 +18,7 @@ function step(p: Partial<TimelineStep> & { id: string }): TimelineStep {
     title: p.title ?? p.id,
     due: p.due ?? null,
     done: p.done ?? false,
+    assignees: p.assignees ?? [],
   };
 }
 

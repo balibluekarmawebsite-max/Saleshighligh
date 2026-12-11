@@ -8,6 +8,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignees } from "@/lib/marketing-os/projects";
 import type { ProjectTimelineRaw } from "@/lib/marketing-os/timelines";
 
 function ymd(d: Date | null): string | null {
@@ -36,7 +37,14 @@ export async function listProjectTimelines(): Promise<ProjectTimelineRaw[]> {
     include: {
       tasks: {
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        select: { id: true, title: true, due: true, done: true },
+        select: {
+          id: true,
+          title: true,
+          due: true,
+          done: true,
+          assignees: true,
+          assignee: true,
+        },
       },
     },
   });
@@ -57,6 +65,7 @@ export async function listProjectTimelines(): Promise<ProjectTimelineRaw[]> {
         title: t.title,
         due: ymd(t.due),
         done: t.done,
+        assignees: taskAssignees(t),
       })),
     }));
 }

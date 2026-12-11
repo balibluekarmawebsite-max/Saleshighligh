@@ -25,6 +25,8 @@ export interface TimelineStep {
   /** YYYY-MM-DD, or null when the step has no deadline. */
   due: string | null;
   done: boolean;
+  /** Names of the people in charge of this phase (0 or more). */
+  assignees: string[];
 }
 
 export interface TimelineSegment extends TimelineStep {

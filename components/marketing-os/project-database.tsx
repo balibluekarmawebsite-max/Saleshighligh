@@ -14,6 +14,7 @@ import {
   Table as TableIcon,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 
@@ -33,6 +34,7 @@ import {
   notifyProjectOwnerAction,
   purgeProjectAction,
   restoreProjectAction,
+  setProjectTaskAssigneesAction,
   softDeleteProjectAction,
   toggleProjectTaskAction,
   unarchiveProjectAction,
@@ -1068,6 +1070,129 @@ function Field({
   );
 }
 
+const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Pick one or more people for a timeline phase: tick teammates and/or type a
+ * name. Selection is by display name (phases aren't tied to user accounts).
+ * Renders an inline panel (no absolute popover) so it never clips inside the
+ * scrollable project modal.
+ */
+function PeoplePicker({
+  team,
+  value,
+  onChange,
+}: {
+  team: MarketingTeamMember[];
+  value: string[];
+  onChange: (names: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [custom, setCustom] = useState("");
+
+  const toggle = (name: string) => {
+    const has = value.some((v) => sameName(v, name));
+    onChange(
+      has ? value.filter((v) => !sameName(v, name)) : [...value, name.trim()],
+    );
+  };
+  const addCustom = () => {
+    const n = custom.trim();
+    if (n && !value.some((v) => sameName(v, n))) onChange([...value, n]);
+    setCustom("");
+  };
+
+  return (
+    <div className="w-full">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-brand-teal hover:bg-brand-teal/10"
+      >
+        <Users className="h-3 w-3" />
+        {value.length > 0 ? "Edit people" : "Select people"}
+      </button>
+      {open && (
+        <div className="mt-1 rounded-md border border-border bg-card p-2 shadow-soft">
+          {team.length > 0 ? (
+            <div className="max-h-36 space-y-0.5 overflow-y-auto">
+              {team.map((m) => {
+                const checked = value.some((v) => sameName(v, m.name));
+                return (
+                  <label
+                    key={m.id}
+                    className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-accent/40"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggle(m.name)}
+                      className="accent-brand-teal"
+                    />
+                    <span className="min-w-0 truncate text-foreground">
+                      {m.name}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="px-1 text-[11px] text-muted-foreground">
+              No Marketing OS team yet — type a name below.
+            </p>
+          )}
+          <div className="mt-1.5 flex items-center gap-1 border-t border-border pt-1.5">
+            <input
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addCustom();
+                }
+              }}
+              placeholder="Add a name…"
+              className="min-w-0 flex-1 rounded border border-border bg-card px-1.5 py-0.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={addCustom}
+              disabled={!custom.trim()}
+              className="rounded border border-brand-teal px-1.5 py-0.5 text-xs font-medium text-brand-teal hover:bg-brand-teal/10 disabled:opacity-50"
+            >
+              Add
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A removable person chip (used in the add-phase row). */
+function PersonChip({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-accent/50 px-2 py-0.5 text-[11px] text-foreground">
+      {name}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="text-muted-foreground hover:text-variance-negative"
+        aria-label={`Remove ${name}`}
+      >
+        <X className="h-2.5 w-2.5" />
+      </button>
+    </span>
+  );
+}
+
 function ProjectEditor({
   editor,
   setEditor,
@@ -1097,9 +1222,11 @@ function ProjectEditor({
   const [tasks, setTasks] = useState<ProjectTaskRow[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newAssignee, setNewAssignee] = useState("");
+  const [newAssignees, setNewAssignees] = useState<string[]>([]);
   const [newDue, setNewDue] = useState("");
   const [taskBusy, setTaskBusy] = useState(false);
+  /** Which phase's people picker is open (per-row inline edit). */
+  const [editingPeopleFor, setEditingPeopleFor] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
     if (!projectId) return;
@@ -1125,12 +1252,12 @@ function ProjectEditor({
         const r = await createProjectTaskAction({
           projectId,
           title: newTitle,
-          assignee: newAssignee.trim() || null,
+          assignees: newAssignees,
           due: newDue || null,
         });
         if (r.ok) {
           setNewTitle("");
-          setNewAssignee("");
+          setNewAssignees([]);
           setNewDue("");
           await afterTaskChange();
         }
@@ -1161,9 +1288,22 @@ function ProjectEditor({
       }
     })();
   }
+  /** Set the people on a phase — update the row at once, persist in the background. */
+  function setTaskPeople(id: string, assignees: string[]) {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, assignees } : t)),
+    );
+    void setProjectTaskAssigneesAction({ id, assignees });
+  }
   const today = todayYmd();
   const timeline = buildTimeline(
-    tasks.map((t) => ({ id: t.id, title: t.title, due: t.due, done: t.done })),
+    tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      due: t.due,
+      done: t.done,
+      assignees: t.assignees,
+    })),
     today,
   );
   const autoPct = timeline.donePct;
@@ -1422,56 +1562,79 @@ function ProjectEditor({
               ) : (
                 <ul className="space-y-1.5">
                   {tasks.map((t) => (
-                    <li key={t.id} className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleTask(t.id, !t.done)}
-                        disabled={taskBusy}
-                        className="shrink-0 text-brand-teal disabled:opacity-50"
-                        aria-label={t.done ? "Mark not done" : "Mark done"}
-                      >
-                        {t.done ? (
-                          <CheckSquare className="h-4 w-4" />
-                        ) : (
-                          <Square className="h-4 w-4 text-muted-foreground" />
-                        )}
-                      </button>
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate text-sm",
-                          t.done
-                            ? "text-muted-foreground line-through"
-                            : "text-foreground",
-                        )}
-                      >
-                        {t.title}
-                      </span>
-                      {t.assignee && (
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {t.assignee}
-                        </span>
-                      )}
-                      {t.due && (
+                    <li key={t.id}>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleTask(t.id, !t.done)}
+                          disabled={taskBusy}
+                          className="shrink-0 text-brand-teal disabled:opacity-50"
+                          aria-label={t.done ? "Mark not done" : "Mark done"}
+                        >
+                          {t.done ? (
+                            <CheckSquare className="h-4 w-4" />
+                          ) : (
+                            <Square className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </button>
                         <span
                           className={cn(
-                            "shrink-0 text-[11px] tabular-nums",
-                            !t.done && t.due < today
-                              ? "font-medium text-variance-negative"
-                              : "text-muted-foreground",
+                            "min-w-0 flex-1 truncate text-sm",
+                            t.done
+                              ? "text-muted-foreground line-through"
+                              : "text-foreground",
                           )}
                         >
-                          {fmtDue(t.due)}
+                          {t.title}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingPeopleFor((cur) =>
+                              cur === t.id ? null : t.id,
+                            )
+                          }
+                          className="inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+                          title="Assign people in charge"
+                        >
+                          <Users className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {t.assignees.length > 0
+                              ? t.assignees.join(", ")
+                              : "Assign"}
+                          </span>
+                        </button>
+                        {t.due && (
+                          <span
+                            className={cn(
+                              "shrink-0 text-[11px] tabular-nums",
+                              !t.done && t.due < today
+                                ? "font-medium text-variance-negative"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {fmtDue(t.due)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeTask(t.id)}
+                          disabled={taskBusy}
+                          className="shrink-0 rounded p-0.5 text-variance-negative hover:bg-variance-negative/10 disabled:opacity-50"
+                          aria-label="Delete task"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                      {editingPeopleFor === t.id && (
+                        <div className="mt-1.5 pl-6">
+                          <PeoplePicker
+                            team={team}
+                            value={t.assignees}
+                            onChange={(names) => setTaskPeople(t.id, names)}
+                          />
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => removeTask(t.id)}
-                        disabled={taskBusy}
-                        className="shrink-0 rounded p-0.5 text-variance-negative hover:bg-variance-negative/10 disabled:opacity-50"
-                        aria-label="Delete task"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
                     </li>
                   ))}
                   {tasks.length === 0 && (
@@ -1481,39 +1644,61 @@ function ProjectEditor({
                   )}
                 </ul>
               )}
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <input
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addTask();
-                    }
-                  }}
-                  placeholder="Add a phase… (e.g. Planning)"
-                  className="min-w-0 flex-1 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
-                />
-                <input
-                  value={newAssignee}
-                  onChange={(e) => setNewAssignee(e.target.value)}
-                  placeholder="Assignee"
-                  className="w-24 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
-                />
-                <input
-                  type="date"
-                  value={newDue}
-                  onChange={(e) => setNewDue(e.target.value)}
-                  className="rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground focus:border-brand-teal focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={addTask}
-                  disabled={taskBusy || !newTitle.trim()}
-                  className="rounded-md border border-brand-teal px-2 py-1 text-xs font-medium text-brand-teal hover:bg-brand-teal/10 disabled:opacity-50"
-                >
-                  Add
-                </button>
+              <div className="mt-2 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addTask();
+                      }
+                    }}
+                    placeholder="Add a phase… (e.g. Planning)"
+                    className="min-w-0 flex-1 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+                  />
+                  <input
+                    type="date"
+                    value={newDue}
+                    onChange={(e) => setNewDue(e.target.value)}
+                    className="rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground focus:border-brand-teal focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={addTask}
+                    disabled={taskBusy || !newTitle.trim()}
+                    className="rounded-md border border-brand-teal px-2 py-1 text-xs font-medium text-brand-teal hover:bg-brand-teal/10 disabled:opacity-50"
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    People in charge:
+                  </span>
+                  {newAssignees.length === 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      none yet
+                    </span>
+                  )}
+                  {newAssignees.map((name) => (
+                    <PersonChip
+                      key={name}
+                      name={name}
+                      onRemove={() =>
+                        setNewAssignees((prev) =>
+                          prev.filter((n) => !sameName(n, name)),
+                        )
+                      }
+                    />
+                  ))}
+                  <PeoplePicker
+                    team={team}
+                    value={newAssignees}
+                    onChange={setNewAssignees}
+                  />
+                </div>
               </div>
             </div>
           ) : (

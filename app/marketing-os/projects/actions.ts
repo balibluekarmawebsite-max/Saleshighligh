@@ -13,6 +13,7 @@ import {
   resolvePriority,
   resolveStage,
   resolveStatus,
+  taskAssignees,
   type GroupField,
   type MarketingProjectPriority,
   type MarketingProjectRow,
@@ -456,12 +457,35 @@ export async function createProjectTaskAction(
     data: {
       projectId: input.projectId,
       title: draft.title,
-      assignee: draft.assignee,
+      assignees: draft.assignees,
+      // Mirror the first person into the legacy single column for back-compat.
+      assignee: draft.assignees[0] ?? null,
       due: dueToDate(draft.due),
       sortOrder: count,
     },
   });
   await syncAutoProgress(input.projectId);
+  revalidatePath("/marketing-os/projects");
+  return { ok: true };
+}
+
+/** Replace the set of people in charge of a single phase. */
+export async function setProjectTaskAssigneesAction(input: {
+  id: string;
+  assignees: string[];
+}): Promise<SaveResult> {
+  if (!(await requireAccess()))
+    return { ok: false, message: "No access to Marketing OS." };
+  if (!input.id) return { ok: false, message: "Missing task id." };
+  const assignees = taskAssignees({ assignees: input.assignees });
+  try {
+    await prisma.projectTask.update({
+      where: { id: input.id },
+      data: { assignees, assignee: assignees[0] ?? null },
+    });
+  } catch {
+    return { ok: false, message: "That task no longer exists." };
+  }
   revalidatePath("/marketing-os/projects");
   return { ok: true };
 }

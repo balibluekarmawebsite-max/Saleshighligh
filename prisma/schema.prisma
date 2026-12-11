@@ -1057,7 +1057,10 @@ model ProjectTask {
   projectId String
   title     String
   done      Boolean   @default(false)
+  /// Deprecated single assignee — kept for back-compat, mirrors assignees[0].
   assignee  String?
+  /// People in charge of this phase (names). Multiple allowed.
+  assignees String[]  @default([])
   due       DateTime? @db.Date
   sortOrder Int       @default(0)
   createdAt DateTime  @default(now())

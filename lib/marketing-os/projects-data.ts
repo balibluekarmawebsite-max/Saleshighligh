@@ -4,6 +4,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { taskAssignees } from "@/lib/marketing-os/projects";
 import type {
   MarketingProjectRow,
   MarketingTeamMember,
@@ -127,7 +128,7 @@ export async function listProjectTasks(
     id: t.id,
     title: t.title,
     done: t.done,
-    assignee: t.assignee,
+    assignees: taskAssignees(t),
     due: ymd(t.due),
   }));
 }

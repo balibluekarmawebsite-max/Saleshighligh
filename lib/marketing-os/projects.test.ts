@@ -26,7 +26,7 @@ describe("computeAutoProgress", () => {
 });
 
 describe("normalizeTaskDraft", () => {
-  it("requires a title, validates due, trims assignee", () => {
+  it("requires a title, validates due, trims the legacy single assignee", () => {
     expect(normalizeTaskDraft({ title: "  " })).toBeNull();
     expect(
       normalizeTaskDraft({
@@ -36,10 +36,18 @@ describe("normalizeTaskDraft", () => {
       }),
     ).toEqual({
       title: "Shoot",
-      assignee: "Dewi",
+      assignees: ["Dewi"],
       due: "2026-12-10",
     });
     expect(normalizeTaskDraft({ title: "x", due: "bad" })?.due).toBeNull();
+  });
+  it("accepts multiple assignees, trimming + de-duplicating them", () => {
+    expect(
+      normalizeTaskDraft({
+        title: "Shoot",
+        assignees: [" Dewi ", "Agnes", "dewi", ""],
+      }),
+    ).toEqual({ title: "Shoot", assignees: ["Dewi", "Agnes"], due: null });
   });
 });
 
