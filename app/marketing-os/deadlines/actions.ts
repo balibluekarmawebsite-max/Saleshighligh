@@ -9,6 +9,8 @@ import { todayYmd } from "@/lib/marketing-os/calendar";
 import type { RawDeadline } from "@/lib/marketing-os/deadlines";
 import { listRawDeadlines } from "@/lib/marketing-os/deadlines-data";
 import { computeAutoProgress } from "@/lib/marketing-os/projects";
+import type { ProjectTimelineRaw } from "@/lib/marketing-os/timelines";
+import { listProjectTimelines } from "@/lib/marketing-os/timelines-data";
 
 async function requireAccess(): Promise<boolean> {
   return canAccessMosSection(await getCurrentUser(), "deadlines");
@@ -18,6 +20,7 @@ export interface DeadlinesResult {
   ok: boolean;
   error?: string;
   raw?: RawDeadline[];
+  timelines?: ProjectTimelineRaw[];
   today?: string;
 }
 
@@ -25,7 +28,11 @@ export interface DeadlinesResult {
 export async function listDeadlinesAction(): Promise<DeadlinesResult> {
   if (!(await requireAccess()))
     return { ok: false, error: "No access to Deadlines." };
-  return { ok: true, raw: await listRawDeadlines(), today: todayYmd() };
+  const [raw, timelines] = await Promise.all([
+    listRawDeadlines(),
+    listProjectTimelines(),
+  ]);
+  return { ok: true, raw, timelines, today: todayYmd() };
 }
 
 /** When a project is in auto-progress mode, recompute its progress from tasks. */
@@ -63,7 +70,11 @@ export async function toggleDeadlineTaskAction(input: {
   // the deadline board re-renders with no extra round-trip.
   revalidatePath("/marketing-os/projects");
   revalidatePath("/marketing-os/deadlines");
-  return { ok: true, raw: await listRawDeadlines(), today: todayYmd() };
+  const [raw, timelines] = await Promise.all([
+    listRawDeadlines(),
+    listProjectTimelines(),
+  ]);
+  return { ok: true, raw, timelines, today: todayYmd() };
 }
 
 /** Email the project's owner (person in charge) a nudge about its status. */

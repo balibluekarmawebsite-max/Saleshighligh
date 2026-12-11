@@ -6,6 +6,7 @@ import { DeadlinesBoard } from "@/components/marketing-os/deadlines-board";
 import { canAccessMosSection, getCurrentUser } from "@/lib/auth-helpers";
 import { todayYmd } from "@/lib/marketing-os/calendar";
 import { listRawDeadlines } from "@/lib/marketing-os/deadlines-data";
+import { listProjectTimelines } from "@/lib/marketing-os/timelines-data";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +22,9 @@ export default async function DeadlinesPage() {
   if (!canAccessMosSection(await getCurrentUser(), "deadlines"))
     redirect("/marketing-os");
 
-  const [raw, today] = await Promise.all([
+  const [raw, timelines, today] = await Promise.all([
     listRawDeadlines(),
+    listProjectTimelines(),
     Promise.resolve(todayYmd()),
   ]);
 
@@ -48,7 +50,7 @@ export default async function DeadlinesPage() {
         </p>
       </div>
 
-      <DeadlinesBoard initial={{ raw, today }} />
+      <DeadlinesBoard initial={{ raw, timelines, today }} />
     </div>
   );
 }

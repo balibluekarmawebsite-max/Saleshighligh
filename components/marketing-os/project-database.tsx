@@ -52,7 +52,6 @@ import {
   PROJECT_UNITS,
   STATUS_META,
   byDue,
-  computeAutoProgress,
   groupColumns,
   priorityMeta,
   progressColor,
@@ -65,6 +64,8 @@ import {
   type ProjectDraft,
   type ProjectTaskRow,
 } from "@/lib/marketing-os/projects";
+import { TimelineBar } from "@/components/marketing-os/timeline-bar";
+import { buildTimeline } from "@/lib/marketing-os/timelines";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "board" | "table" | "archived" | "recycle";
@@ -1158,7 +1159,12 @@ function ProjectEditor({
       }
     })();
   }
-  const autoPct = computeAutoProgress(tasks);
+  const today = todayYmd();
+  const timeline = buildTimeline(
+    tasks.map((t) => ({ id: t.id, title: t.title, due: t.due, done: t.done })),
+    today,
+  );
+  const autoPct = timeline.donePct;
 
   const [notifying, setNotifying] = useState(false);
   const [notifyMsg, setNotifyMsg] = useState<{
@@ -1356,7 +1362,7 @@ function ProjectEditor({
                     onChange={(e) => set({ autoProgress: e.target.checked })}
                     className="accent-brand-teal"
                   />
-                  Auto from tasks
+                  Auto from timeline
                 </label>
               )}
             </div>
@@ -1390,14 +1396,25 @@ function ProjectEditor({
 
           {projectId ? (
             <div className="rounded-md border border-border p-3">
-              <p className="mb-2 text-xs font-semibold text-foreground">
-                Tasks{" "}
+              <p className="mb-1 text-xs font-semibold text-foreground">
+                Timeline{" "}
                 {tasks.length > 0 && (
                   <span className="font-normal text-muted-foreground">
-                    ({tasks.filter((t) => t.done).length}/{tasks.length})
+                    ({tasks.filter((t) => t.done).length}/{tasks.length} ·{" "}
+                    {autoPct}%)
                   </span>
                 )}
               </p>
+              <p className="mb-2 text-[11px] text-muted-foreground">
+                Add each phase (Planning, Design, Publish…) with a deadline.
+                Ticking one advances progress — turn on &ldquo;Auto from
+                timeline&rdquo; above to let it drive the %.
+              </p>
+              {tasks.length > 0 && (
+                <div className="mb-3">
+                  <TimelineBar summary={timeline} />
+                </div>
+              )}
               {tasksLoading ? (
                 <p className="text-xs text-muted-foreground">Loading…</p>
               ) : (
@@ -1433,7 +1450,14 @@ function ProjectEditor({
                         </span>
                       )}
                       {t.due && (
-                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                        <span
+                          className={cn(
+                            "shrink-0 text-[11px] tabular-nums",
+                            !t.done && t.due < today
+                              ? "font-medium text-variance-negative"
+                              : "text-muted-foreground",
+                          )}
+                        >
                           {fmtDue(t.due)}
                         </span>
                       )}
@@ -1450,7 +1474,7 @@ function ProjectEditor({
                   ))}
                   {tasks.length === 0 && (
                     <li className="text-xs text-muted-foreground">
-                      No tasks yet.
+                      No phases yet — add the first one below.
                     </li>
                   )}
                 </ul>
@@ -1465,7 +1489,7 @@ function ProjectEditor({
                       addTask();
                     }
                   }}
-                  placeholder="Add a task…"
+                  placeholder="Add a phase… (e.g. Planning)"
                   className="min-w-0 flex-1 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
                 />
                 <input
@@ -1492,7 +1516,7 @@ function ProjectEditor({
             </div>
           ) : (
             <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
-              Save the project first to add a task checklist, conversation and
+              Save the project first to add its timeline, conversation and
               attachments.
             </p>
           )}

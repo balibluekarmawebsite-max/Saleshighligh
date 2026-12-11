@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Bell,
+  CalendarRange,
   CheckCircle2,
   Circle,
   FolderKanban,
@@ -20,6 +21,12 @@ import {
   type RawDeadline,
 } from "@/lib/marketing-os/deadlines";
 import { priorityMeta, statusMeta } from "@/lib/marketing-os/projects";
+import {
+  buildProjectTimelines,
+  type ProjectTimeline,
+  type ProjectTimelineRaw,
+} from "@/lib/marketing-os/timelines";
+import { TimelineBar } from "@/components/marketing-os/timeline-bar";
 import { cn } from "@/lib/utils";
 import {
   listDeadlinesAction,
@@ -65,13 +72,24 @@ function relPillClass(bucket: DeadlineBucketKey): string {
 export function DeadlinesBoard({
   initial,
 }: {
-  initial: { raw: RawDeadline[]; today: string };
+  initial: {
+    raw: RawDeadline[];
+    timelines: ProjectTimelineRaw[];
+    today: string;
+  };
 }) {
   const [raw, setRaw] = useState<RawDeadline[]>(initial.raw);
+  const [timelines, setTimelines] = useState<ProjectTimelineRaw[]>(
+    initial.timelines,
+  );
   const [today, setToday] = useState(initial.today);
   const [filters, setFilters] = useState<DeadlineFilters>({
     owner: "ALL",
     unit: "ALL",
+  });
+  const [range, setRange] = useState<{ from: string; to: string }>({
+    from: "",
+    to: "",
   });
   const [group, setGroup] = useState<GroupMode>("due");
   const [busyTask, setBusyTask] = useState<string | null>(null);
@@ -84,12 +102,24 @@ export function DeadlinesBoard({
     [raw, today, filters],
   );
 
+  const projectTimelines = useMemo(
+    () =>
+      buildProjectTimelines(timelines, today, {
+        owner: filters.owner,
+        unit: filters.unit,
+        from: range.from || null,
+        to: range.to || null,
+      }),
+    [timelines, today, filters, range],
+  );
+
   function refresh() {
     startRefresh(async () => {
       const r = await listDeadlinesAction();
       if (r.ok && r.raw && r.today) {
         setRaw(r.raw);
         setToday(r.today);
+        if (r.timelines) setTimelines(r.timelines);
       } else if (!r.ok) {
         setNote({ ok: false, text: r.error ?? "Could not refresh." });
       }
@@ -107,6 +137,7 @@ export function DeadlinesBoard({
     if (r.ok && r.raw && r.today) {
       setRaw(r.raw);
       setToday(r.today);
+      if (r.timelines) setTimelines(r.timelines);
       setNote({ ok: true, text: `Completed “${item.title}”.` });
     } else {
       setRaw(prev); // revert
@@ -240,6 +271,73 @@ export function DeadlinesBoard({
         >
           {note.text}
         </p>
+      )}
+
+      {/* Project timelines — each project's checklist as a segmented bar */}
+      {timelines.length > 0 && (
+        <section className="rounded-card border border-glass-border bg-glass-strong p-5 shadow-soft backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <CalendarRange className="h-4 w-4 text-brand-teal" />
+              Project timelines{" "}
+              <span className="text-muted-foreground">
+                ({projectTimelines.total})
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <TimelineLegend />
+              <label className="inline-flex items-center gap-1.5 rounded-md border border-glass-border bg-card px-2 py-1">
+                <span className="text-muted-foreground">From</span>
+                <input
+                  type="date"
+                  value={range.from}
+                  max={range.to || undefined}
+                  onChange={(e) =>
+                    setRange((r) => ({ ...r, from: e.target.value }))
+                  }
+                  className="bg-transparent text-xs text-foreground outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-md border border-glass-border bg-card px-2 py-1">
+                <span className="text-muted-foreground">To</span>
+                <input
+                  type="date"
+                  value={range.to}
+                  min={range.from || undefined}
+                  onChange={(e) =>
+                    setRange((r) => ({ ...r, to: e.target.value }))
+                  }
+                  className="bg-transparent text-xs text-foreground outline-none"
+                />
+              </label>
+              {(range.from || range.to) && (
+                <button
+                  type="button"
+                  onClick={() => setRange({ from: "", to: "" })}
+                  className="rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Each project&rsquo;s checklist as a segmented bar — orange overdue,
+            yellow pending, green done. The date range traces projects by their
+            creation date or deadline.
+          </p>
+          {projectTimelines.timelines.length === 0 ? (
+            <p className="mt-4 rounded-md border border-dashed border-glass-border px-3 py-6 text-center text-xs text-muted-foreground">
+              No projects match the current filters or date range.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {projectTimelines.timelines.map((t) => (
+                <ProjectTimelineCard key={t.projectId} t={t} />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {nothing ? (
@@ -457,6 +555,78 @@ function DeadlineSection({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Colour key for the segmented timeline bars. */
+function TimelineLegend() {
+  const items: [string, string][] = [
+    ["bg-orange-500", "Overdue"],
+    ["bg-yellow-400", "Pending"],
+    ["bg-green-500", "Done"],
+  ];
+  return (
+    <span className="inline-flex items-center gap-2">
+      {items.map(([c, label]) => (
+        <span
+          key={label}
+          className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+        >
+          <span className={cn("h-2 w-2 rounded-sm", c)} aria-hidden />
+          {label}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One project's timeline: name, status, the segmented bar, and a roll-up line. */
+function ProjectTimelineCard({ t }: { t: ProjectTimeline }) {
+  const meta = statusMeta(t.status);
+  const s = t.summary;
+  return (
+    <div className="rounded-md border border-glass-border bg-background/40 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-foreground">
+            {t.name}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            {[t.owner, t.unit].filter(Boolean).join(" · ") || "Unassigned"}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+            meta.chip,
+          )}
+        >
+          {meta.label}
+        </span>
+      </div>
+      <div className="mt-3">
+        <TimelineBar summary={s} />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span className="font-medium text-foreground">{s.donePct}%</span>
+        <span>
+          {s.doneCount}/{s.total} phases
+        </span>
+        {s.overdueCount > 0 && (
+          <span className="font-medium text-variance-negative">
+            {s.overdueCount} overdue
+          </span>
+        )}
+        {s.nextDue?.due && (
+          <span className="tabular-nums">
+            Next: {s.nextDue.title} · {fmtDate(s.nextDue.due)}
+          </span>
+        )}
+        {t.due && (
+          <span className="tabular-nums">Deadline {fmtDate(t.due)}</span>
+        )}
+      </div>
     </div>
   );
 }
