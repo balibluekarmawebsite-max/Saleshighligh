@@ -1083,12 +1083,15 @@ function PeoplePicker({
   team,
   value,
   onChange,
+  autoOpen = false,
 }: {
   team: MarketingTeamMember[];
   value: string[];
   onChange: (names: string[]) => void;
+  /** Start with the list expanded (used when the picker is itself revealed on demand). */
+  autoOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
   const [custom, setCustom] = useState("");
 
   const toggle = (name: string) => {
@@ -1227,6 +1230,7 @@ function ProjectEditor({
   const [taskBusy, setTaskBusy] = useState(false);
   /** Which phase's people picker is open (per-row inline edit). */
   const [editingPeopleFor, setEditingPeopleFor] = useState<string | null>(null);
+  const [peopleErr, setPeopleErr] = useState<string | null>(null);
 
   const loadTasks = useCallback(async () => {
     if (!projectId) return;
@@ -1288,12 +1292,23 @@ function ProjectEditor({
       }
     })();
   }
-  /** Set the people on a phase — update the row at once, persist in the background. */
+  /**
+   * Set the people on a phase. Updates the row optimistically so the picker
+   * feels instant, then persists; on failure it reverts to the last-known rows
+   * and surfaces the error (same pattern as the other task mutations, which all
+   * reconcile with the server rather than fire-and-forget).
+   */
   function setTaskPeople(id: string, assignees: string[]) {
-    setTasks((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, assignees } : t)),
-    );
-    void setProjectTaskAssigneesAction({ id, assignees });
+    setPeopleErr(null);
+    const prev = tasks;
+    setTasks((cur) => cur.map((t) => (t.id === id ? { ...t, assignees } : t)));
+    void (async () => {
+      const r = await setProjectTaskAssigneesAction({ id, assignees });
+      if (!r.ok) {
+        setTasks(prev);
+        setPeopleErr(r.message ?? "Could not save the people on that phase.");
+      }
+    })();
   }
   const today = todayYmd();
   const timeline = buildTimeline(
@@ -1632,6 +1647,7 @@ function ProjectEditor({
                             team={team}
                             value={t.assignees}
                             onChange={(names) => setTaskPeople(t.id, names)}
+                            autoOpen
                           />
                         </div>
                       )}
@@ -1700,6 +1716,11 @@ function ProjectEditor({
                   />
                 </div>
               </div>
+              {peopleErr && (
+                <p className="mt-2 text-[11px] text-variance-negative">
+                  {peopleErr}
+                </p>
+              )}
             </div>
           ) : (
             <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
