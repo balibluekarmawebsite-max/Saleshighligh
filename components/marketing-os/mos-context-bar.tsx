@@ -14,9 +14,6 @@ export function MosContextBar() {
           {mosSectionTitle(pathname)}
         </h1>
       </div>
-      <p className="hidden text-xs text-muted-foreground sm:block">
-        Marketing OS · sample data
-      </p>
     </header>
   );
 }

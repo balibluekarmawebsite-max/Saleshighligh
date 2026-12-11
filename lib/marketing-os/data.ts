@@ -293,7 +293,6 @@ export const MOS_DATA = {
   asOf: "December 2026",
   /** Fixed "today" so derived buckets stay stable over time. */
   asOfDate: "2026-12-08",
-  status: "Sample data",
 
   /** Source: Ads dashboards + VHP revenue export. */
   kpis: [

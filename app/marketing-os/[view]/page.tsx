@@ -78,7 +78,7 @@ export default async function MarketingOsView({
 
       {Built && (
         <p className="text-xs text-muted-foreground">
-          Sample data · live source:{" "}
+          Live source:{" "}
           <span className="font-medium text-foreground">{mod.source}</span>.
         </p>
       )}
