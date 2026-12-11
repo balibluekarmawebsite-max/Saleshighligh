@@ -46,9 +46,9 @@ chmod 600 /etc/systemd/system/bk-daily-report.service
 cp "$APP/deploy/bk-daily-report.timer" /etc/systemd/system/bk-daily-report.timer 2>/dev/null \
   || tee /etc/systemd/system/bk-daily-report.timer >/dev/null <<'UNIT'
 [Unit]
-Description=Send the BK Daily Occupancy Pick-Up email every morning (07:00 WITA)
+Description=Send the BK Daily Occupancy Pick-Up email each morning, once yesterday's pull is in (WITA)
 [Timer]
-OnCalendar=*-*-* 07:00:00 Asia/Makassar
+OnCalendar=*-*-* 07,08,09,10:00/15:00 Asia/Makassar
 Persistent=true
 [Install]
 WantedBy=timers.target

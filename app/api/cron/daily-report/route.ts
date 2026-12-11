@@ -27,7 +27,10 @@ async function handle(req: NextRequest) {
     const auth = req.headers.get("authorization");
     const headerKey = req.headers.get("x-cron-secret");
     const queryKey = req.nextUrl.searchParams.get("key");
-    ok = auth === `Bearer ${secret}` || headerKey === secret || queryKey === secret;
+    ok =
+      auth === `Bearer ${secret}` ||
+      headerKey === secret ||
+      queryKey === secret;
   }
   if (!ok) {
     const user = await getCurrentUser();
@@ -37,18 +40,28 @@ async function handle(req: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        error: secret ? "Unauthorized." : "CRON_SECRET is not set — refusing to run.",
+        error: secret
+          ? "Unauthorized."
+          : "CRON_SECRET is not set — refusing to run.",
       },
       { status: secret ? 401 : 503 },
     );
   }
 
   try {
-    const result = await sendDailyReport();
+    // `?force=1` re-sends now, bypassing the freshness + once-per-day guards
+    // (used to re-send a corrected report once a late pull has landed).
+    const force = /^(1|true|yes)$/i.test(
+      req.nextUrl.searchParams.get("force") ?? "",
+    );
+    const result = await sendDailyReport({ force });
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
     return NextResponse.json(
-      { ok: false, error: e instanceof Error ? e.message : "Daily report failed." },
+      {
+        ok: false,
+        error: e instanceof Error ? e.message : "Daily report failed.",
+      },
       { status: 500 },
     );
   }

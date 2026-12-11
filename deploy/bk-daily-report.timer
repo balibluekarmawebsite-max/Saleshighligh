@@ -1,9 +1,13 @@
 [Unit]
-Description=Send the BK Daily Occupancy Pick-Up email every morning (07:00 WITA)
+Description=Send the BK Daily Occupancy Pick-Up email each morning, once yesterday's pull is in (WITA)
 
 [Timer]
-# After the scraper's morning pulls land. Bali is UTC+8 (Asia/Makassar).
-OnCalendar=*-*-* 07:00:00 Asia/Makassar
+# Every 15 min from 07:00 to 10:45 WITA (Bali, UTC+8). The job itself only sends
+# once yesterday's occupancy snapshot has landed, and at most once per day, so it
+# fires as soon as the morning pull is in rather than mailing a day-old report. A
+# guarantee time (~10:00, DAILY_REPORT_GUARANTEE_BY_HOUR) sends anyway if the pull
+# is late, so the team always gets a report.
+OnCalendar=*-*-* 07,08,09,10:00/15:00 Asia/Makassar
 # Catch up a run the box missed while powered off.
 Persistent=true
 

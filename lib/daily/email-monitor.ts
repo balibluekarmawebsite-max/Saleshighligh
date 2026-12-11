@@ -48,7 +48,8 @@ export interface EmailDeliveryStatus {
 
 function emailConfig(recipients: RecipientRow[]): EmailConfig {
   const port = Number(process.env.SMTP_PORT ?? 587);
-  const secure = /^(1|true|yes)$/i.test(process.env.SMTP_SECURE ?? "") || port === 465;
+  const secure =
+    /^(1|true|yes)$/i.test(process.env.SMTP_SECURE ?? "") || port === 465;
   return {
     configured: isSmtpConfigured() && recipients.length > 0,
     host: process.env.SMTP_HOST?.trim() || null,
@@ -56,18 +57,23 @@ function emailConfig(recipients: RecipientRow[]): EmailConfig {
     secure,
     from: fromAddress() || null,
     recipients,
-    schedule: "Daily at 07:00 WITA",
+    schedule:
+      "Every 15 min · 07:00–10:45 WITA (sends once yesterday's pull is in)",
     cronSecretSet: Boolean(process.env.CRON_SECRET),
   };
 }
 
-const asStr = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const asStr = (v: unknown): string | null =>
+  typeof v === "string" && v ? v : null;
+const asNum = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
 const asStrArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
 /** Assemble config + delivery history for the admin email monitor. */
-export async function getEmailDeliveryStatus(limit = 60): Promise<EmailDeliveryStatus> {
+export async function getEmailDeliveryStatus(
+  limit = 60,
+): Promise<EmailDeliveryStatus> {
   noStore();
   const recipients = await getRecipientRows();
   const rows = await prisma.auditLog.findMany({
@@ -78,15 +84,19 @@ export async function getEmailDeliveryStatus(limit = 60): Promise<EmailDeliveryS
   });
 
   const history: EmailDeliveryRow[] = rows.map((r) => {
-    const d = (r.detail && typeof r.detail === "object" && !Array.isArray(r.detail)
-      ? r.detail
-      : {}) as Record<string, unknown>;
+    const d = (
+      r.detail && typeof r.detail === "object" && !Array.isArray(r.detail)
+        ? r.detail
+        : {}
+    ) as Record<string, unknown>;
     // Rows written before the status field existed were success-only logs.
     const raw = asStr(d.status) ?? "sent";
-    const status: DeliveryStatus = raw === "sent" || raw === "failed" || raw === "skipped" ? raw : "unknown";
+    const status: DeliveryStatus =
+      raw === "sent" || raw === "failed" || raw === "skipped" ? raw : "unknown";
     // On a successful send the subject is stored as the audit `entity`; failed /
     // skipped rows carry a "(failed)" / "(skipped)" marker there instead.
-    const subject = r.entity && !r.entity.startsWith("(") ? r.entity : asStr(d.subject);
+    const subject =
+      r.entity && !r.entity.startsWith("(") ? r.entity : asStr(d.subject);
     return {
       id: r.id,
       at: r.createdAt.toISOString(),
@@ -102,7 +112,9 @@ export async function getEmailDeliveryStatus(limit = 60): Promise<EmailDeliveryS
 
   const lastSent = history.find((h) => h.status === "sent") ?? null;
   const todayWita = witaDateIso(Date.now(), 0);
-  const sentTodayWita = Boolean(lastSent && witaDateIso(new Date(lastSent.at).getTime(), 0) === todayWita);
+  const sentTodayWita = Boolean(
+    lastSent && witaDateIso(new Date(lastSent.at).getTime(), 0) === todayWita,
+  );
 
   return {
     config: emailConfig(recipients),

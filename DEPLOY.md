@@ -50,7 +50,7 @@ ALTER SCHEMA public OWNER TO bkapp;
 ```
 
 > **Why the grants matter (don't skip this).** In PostgreSQL, creating a login
-> role and creating a database are separate from *granting that role access* to
+> role and creating a database are separate from _granting that role access_ to
 > the database's schema. On **PostgreSQL 15+** a non-owner role has no `CREATE`
 > on the `public` schema by default. Making `bkapp` the **owner** of its own
 > database (as above) gives it everything it needs to run migrations and
@@ -102,20 +102,20 @@ Live in `.env` at the project root (`chmod 600 .env`). Next.js loads it
 automatically; the systemd service picks it up on restart. See
 `deploy/env.vm.example` for the annotated list.
 
-| Variable | Required | Purpose |
-|---|---|---|
-| `DATABASE_URL` | ✅ | Runtime DB (local Postgres) |
-| `DIRECT_URL` | ✅ | Migrations (same value for local Postgres) |
-| `AUTH_SECRET` | ✅ (prod) | Enables auth + route protection. `openssl rand -base64 32` |
-| `AUTH_URL` | ✅ (prod) | Deployed origin, e.g. `https://dashboard.bluekarmasecrets.com` |
-| `ANTHROPIC_API_KEY` | optional | Server-side Claude key for AI narratives (never exposed to client) |
-| `ANTHROPIC_MODEL` | optional | Defaults to `claude-sonnet-4-6` |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Google SSO (email/password works without it) |
-| `UPLOAD_DIR` / `UPLOAD_URL_BASE` | optional | Local image-upload dir + URL base (defaults: `public/uploads`, `/uploads`) |
-| `GROQ_API_KEY` | optional | Groq key for AI data-import extraction (required for the data-push API in §10) |
-| `CRON_SECRET` | optional | Shared secret for the weekly auto-sync, daily-report + scraper-check cron endpoints (§9) |
-| `IMPORT_API_TOKEN` | optional | Shared secret for the VHP data-push API (§10). `openssl rand -base64 48` |
-| `SCRAPER_AUTO_RECOVER` | optional | `1` to let the scraper-health check queue a daily re-pull on a missing critical feed. Leave off until the poller handles section-D jobs — see `SCRAPER_MONITORING.md` |
+| Variable                                    | Required  | Purpose                                                                                                                                                               |
+| ------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                              | ✅        | Runtime DB (local Postgres)                                                                                                                                           |
+| `DIRECT_URL`                                | ✅        | Migrations (same value for local Postgres)                                                                                                                            |
+| `AUTH_SECRET`                               | ✅ (prod) | Enables auth + route protection. `openssl rand -base64 32`                                                                                                            |
+| `AUTH_URL`                                  | ✅ (prod) | Deployed origin, e.g. `https://dashboard.bluekarmasecrets.com`                                                                                                        |
+| `ANTHROPIC_API_KEY`                         | optional  | Server-side Claude key for AI narratives (never exposed to client)                                                                                                    |
+| `ANTHROPIC_MODEL`                           | optional  | Defaults to `claude-sonnet-4-6`                                                                                                                                       |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional  | Google SSO (email/password works without it)                                                                                                                          |
+| `UPLOAD_DIR` / `UPLOAD_URL_BASE`            | optional  | Local image-upload dir + URL base (defaults: `public/uploads`, `/uploads`)                                                                                            |
+| `GROQ_API_KEY`                              | optional  | Groq key for AI data-import extraction (required for the data-push API in §10)                                                                                        |
+| `CRON_SECRET`                               | optional  | Shared secret for the weekly auto-sync, daily-report + scraper-check cron endpoints (§9)                                                                              |
+| `IMPORT_API_TOKEN`                          | optional  | Shared secret for the VHP data-push API (§10). `openssl rand -base64 48`                                                                                              |
+| `SCRAPER_AUTO_RECOVER`                      | optional  | `1` to let the scraper-health check queue a daily re-pull on a missing critical feed. Leave off until the poller handles section-D jobs — see `SCRAPER_MONITORING.md` |
 
 > **Auth rollout switch:** protection and role enforcement turn on **only when
 > `AUTH_SECRET` is set**. Without it the app stays open and every action runs as a
@@ -135,11 +135,11 @@ automatically; the systemd service picks it up on restart. See
 
 ### Roles
 
-| Role | Access |
-|---|---|
-| **ADMIN** | Everything: mark FINAL, manage users, all properties |
+| Role       | Access                                                               |
+| ---------- | -------------------------------------------------------------------- |
+| **ADMIN**  | Everything: mark FINAL, manage users, all properties                 |
 | **EDITOR** | Import data + edit narratives/plans for **assigned properties** only |
-| **VIEWER** | Read-only + report export (for Directors / management) |
+| **VIEWER** | Read-only + report export (for Directors / management)               |
 
 ---
 
@@ -221,7 +221,7 @@ sudo ufw allow 443/tcp
 
 > **Oracle Cloud only:** Oracle blocks traffic in **two** places — you must also
 > add ingress rules for TCP `80` and `443` from `0.0.0.0/0` in the VCN Security
-> List, *and* open them in the instance's `iptables`
+> List, _and_ open them in the instance's `iptables`
 > (`sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT`,
 > same for 443, then `sudo netfilter-persistent save`). On Bluehost and most
 > VPS providers, the `ufw` rules above are all you need.
@@ -304,7 +304,7 @@ and the `/login` page.
 
 > If the build ever gets OOM-killed on a small box, add swap:
 > `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap
-> /swapfile && sudo swapon /swapfile` (persist in `/etc/fstab`).
+/swapfile && sudo swapon /swapfile` (persist in `/etc/fstab`).
 
 ### 8.7 Updating the app later
 
@@ -325,7 +325,8 @@ with the Claude CLI on the server and set `ANTHROPIC_USE_PROFILE=true` (see
 the CLI login is an auth convenience, **not** a way to bill a Claude.ai
 subscription. Leave it unset and the "Generate with AI" buttons simply show
 "not configured"; nothing else is affected.
-```
+
+````
 
 ## 9. Weekly auto-sync (Metricool + ads, every Friday)
 
@@ -359,7 +360,7 @@ echo "App dir: $APP"
 grep -q '^CRON_SECRET=' "$APP/.env" \
   || echo "CRON_SECRET=\"$(openssl rand -base64 32)\"" >> "$APP/.env"
 sudo systemctl restart bk-dashboard
-```
+````
 
 The endpoint refuses to run without `CRON_SECRET` set. The scheduler must send
 it as `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret: <secret>`, or
@@ -428,7 +429,7 @@ bk-weekly-sync.timer` (check with `systemctl list-timers bk-weekly-sync`).
 
 > **On Vercel instead?** `vercel.json` already declares the cron
 > (`0 22 * * 4`); Vercel runs it in UTC and sends `Authorization: Bearer
-> $CRON_SECRET` automatically — just set `CRON_SECRET` in the project env.
+$CRON_SECRET` automatically — just set `CRON_SECRET` in the project env.
 
 ### 9.3 Run it on demand
 
@@ -521,22 +522,22 @@ Authorization: Bearer <IMPORT_API_TOKEN>
 Content-Type: multipart/form-data
 ```
 
-| Field | Example | Meaning |
-|---|---|---|
-| `file` | the CSV/Excel file | the VHP export (≤ 20 MB) |
-| `property` | `BKDS` | `BKDS` / `BKDU` / `BKV` |
-| `section` | `C` | report section — letter (`B`, `C`, `D`, `EF`, `G`, `G2`, `H`, `I`, `J`) **or** internal id (`monthly`, `segment`, …) |
-| `week_ending` | `2026-10-08` | `YYYY-MM-DD`, the **Thursday** that ends the reporting week (matches the `/weekly/.../2026-10-08/` URL) |
-| `source` | `vhp:reservation-by-creation-date` | optional, recorded in the audit log |
-| `year` | `2026` | optional; only the Channel section (`EF`) needs it — defaults to the week's year |
-| `platform` | `Instagram` | optional; only the Social section (`H`) uses it |
+| Field         | Example                            | Meaning                                                                                                              |
+| ------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `file`        | the CSV/Excel file                 | the VHP export (≤ 20 MB)                                                                                             |
+| `property`    | `BKDS`                             | `BKDS` / `BKDU` / `BKV`                                                                                              |
+| `section`     | `C`                                | report section — letter (`B`, `C`, `D`, `EF`, `G`, `G2`, `H`, `I`, `J`) **or** internal id (`monthly`, `segment`, …) |
+| `week_ending` | `2026-10-08`                       | `YYYY-MM-DD`, the **Thursday** that ends the reporting week (matches the `/weekly/.../2026-10-08/` URL)              |
+| `source`      | `vhp:reservation-by-creation-date` | optional, recorded in the audit log                                                                                  |
+| `year`        | `2026`                             | optional; only the Channel section (`EF`) needs it — defaults to the week's year                                     |
+| `platform`    | `Instagram`                        | optional; only the Social section (`H`) uses it                                                                      |
 
 **Section mapping for this project**
 
-| VHP report | `section` | Fills |
-|---|---|---|
-| Yearly forecast (per-month occupancy / ADR / revenue — ACTUALS) | `B` | B · YTD Actual & Forecast (Actual columns) |
-| Reservation by Creation Date (by booking agent) | `C` | C · Weekly Agent Production |
+| VHP report                                                      | `section` | Fills                                      |
+| --------------------------------------------------------------- | --------- | ------------------------------------------ |
+| Yearly forecast (per-month occupancy / ADR / revenue — ACTUALS) | `B`       | B · YTD Actual & Forecast (Actual columns) |
+| Reservation by Creation Date (by booking agent)                 | `C`       | C · Weekly Agent Production                |
 
 > **Section B is ACTUALS only.** The push fills the per-month Actual
 > occupancy / ADR / revenue (merged month by month). The **Budget** is a
@@ -563,19 +564,27 @@ curl -X POST https://dashboard.bluekarmasecrets.com/api/import \
 **Success → HTTP 200**
 
 ```json
-{ "ok": true, "property": "BKDS", "week_ending": "2026-10-08", "section": "C", "written": 7, "created": false, "message": "Section C updated" }
+{
+  "ok": true,
+  "property": "BKDS",
+  "week_ending": "2026-10-08",
+  "section": "C",
+  "written": 7,
+  "created": false,
+  "message": "Section C updated"
+}
 ```
 
 **Errors**
 
-| Status | Meaning |
-|---|---|
-| 401 | `invalid token` |
-| 400 | missing/invalid field (property, section, week_ending, file) |
-| 409 | that week's report is **approved/locked** — reopen it to accept imports |
-| 422 | no rows could be extracted from the file — existing data left unchanged |
-| 501 | `GROQ_API_KEY` not set |
-| 503 | `IMPORT_API_TOKEN` not set |
+| Status | Meaning                                                                 |
+| ------ | ----------------------------------------------------------------------- |
+| 401    | `invalid token`                                                         |
+| 400    | missing/invalid field (property, section, week_ending, file)            |
+| 409    | that week's report is **approved/locked** — reopen it to accept imports |
+| 422    | no rows could be extracted from the file — existing data left unchanged |
+| 501    | `GROQ_API_KEY` not set                                                  |
+| 503    | `IMPORT_API_TOKEN` not set                                              |
 
 Every successful push writes a `weekly_api_import` audit row (`/admin/activity`)
 and a `WeeklyImport` record on the report.
@@ -583,7 +592,7 @@ and a `WeeklyImport` record on the report.
 ### 10.4 Which week does the daily job target?
 
 `week_ending` is always the **Thursday that ends the reporting week** (reports
-run Fri–Thu). For a daily job that refreshes the *current* week, compute the
+run Fri–Thu). For a daily job that refreshes the _current_ week, compute the
 most recent Thursday on/before today and post to that — each run replaces the
 section, so the current week stays live; when the week rolls over, a new DRAFT
 is created automatically.
@@ -668,10 +677,10 @@ self-gated by the token.
 
 **Endpoints (for the poller):**
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/jobs/claim` | atomically claim the oldest queued job → `{ "job": {…} }` or `{ "job": null }`; re-queues leases stuck "running" > 30 min |
-| `POST /api/jobs/{id}/result` | idempotent status update → `{ "ok": true }` (sets done/failed + message + rows written) |
+| Endpoint                     | Purpose                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/jobs/claim`       | atomically claim the oldest queued job → `{ "job": {…} }` or `{ "job": null }`; re-queues leases stuck "running" > 30 min |
+| `POST /api/jobs/{id}/result` | idempotent status update → `{ "ok": true }` (sets done/failed + message + rows written)                                   |
 
 **UI:** the **Request Scrape** page (weekly sidebar) lets an EDITOR/ADMIN pick
 property + report (B/C) + period; the job list shows queued → running → done /
@@ -680,7 +689,7 @@ through `/api/import`; the job endpoints are only status bookkeeping.
 
 ---
 
-## 12. Daily Report email (automated, 07:00 WITA)
+## 12. Daily Report email (automated, morning — once yesterday's pull is in)
 
 Each morning the app emails every property's **Occupancy Pick-Up** summary
 (occupancy on hand, room sold, revenue, ADR, pickup for the current + next
@@ -717,23 +726,32 @@ timer, enables it, and warns if the SMTP env is missing):
 sudo bash deploy/install-daily-report.sh
 ```
 
-It fires `GET /api/cron/daily-report` every day at 07:00 Asia/Makassar. Adjust
-the time by editing `OnCalendar` in `/etc/systemd/system/bk-daily-report.timer`
-(keep it a bit after the scraper's morning pull so the email has fresh data),
-then `sudo systemctl daemon-reload`.
+It fires `GET /api/cron/daily-report` every 15 min from 07:00 to 10:45
+Asia/Makassar, but the job **only sends once yesterday's occupancy snapshot has
+landed**, and **at most once per day** — so it mails as soon as the morning pull
+is in rather than sending a day-old report. If the pull is late, a guarantee time
+(default **10:00**, override `DAILY_REPORT_GUARANTEE_BY_HOUR`) sends anyway so the
+team always gets a report. Re-send a corrected report on demand with
+`?force=1` (§12.3). Adjust the window by editing `OnCalendar` in
+`/etc/systemd/system/bk-daily-report.timer`, then `sudo systemctl daemon-reload`.
 
 ### 12.3 Run it on demand / test
 
 ```bash
 APP=$(systemctl show -p WorkingDirectory --value bk-dashboard)
 SECRET=$(grep '^CRON_SECRET=' "$APP/.env" | head -1 | cut -d= -f2- | tr -d '"' | tr -d "'" | tr -d '[:space:]')
+# Normal run (sends only if yesterday's data is in and not already sent today):
 curl -sS -H "Authorization: Bearer $SECRET" http://127.0.0.1:3000/api/cron/daily-report
+# Force a (re-)send now, bypassing the freshness + once-per-day guards:
+curl -sS -H "Authorization: Bearer $SECRET" "http://127.0.0.1:3000/api/cron/daily-report?force=1"
 ```
 
 The JSON response says whether it sent, to whom, and how many properties were
 included (`{"ok":true,"sent":true,"to":[…],"properties":3,…}`), or
-`sent:false` with the reason when SMTP isn't configured yet. Each send is
-recorded in the **Activity log** (`/admin/activity`) as `daily_report_email`.
+`sent:false` with the reason — e.g. `"waiting for 2026-12-10 pull (latest
+2026-12-09)"` when yesterday's data isn't in yet, or `"already sent today"`.
+Each send is recorded in the **Activity log** (`/admin/activity`) as
+`daily_report_email`.
 
 > **WhatsApp** delivery (to a number) is planned as a follow-up — the same
 > scheduled job will post the summary to WhatsApp once the sending channel
