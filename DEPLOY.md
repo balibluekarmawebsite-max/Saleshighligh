@@ -308,6 +308,15 @@ and the `/login` page.
 
 ### 8.7 Updating the app later
 
+One command does the whole deploy (pull → **sync systemd cron units** → `npm ci`
+→ migrate → build → restart), the same one CI runs:
+
+```bash
+sudo -u bkdash bash /home/bkdash/Saleshighligh/deploy.sh
+```
+
+Or the equivalent steps by hand:
+
 ```bash
 cd ~/Saleshighligh
 git pull
@@ -316,6 +325,31 @@ npx prisma migrate deploy        # only if new migrations landed
 npm run build
 sudo systemctl restart bk-dashboard
 ```
+
+> **Cron-unit auto-sync (step 2/6).** A plain app update only rebuilds and
+> restarts the server, so a repo-only edit to a `*.timer`/`*.service` (e.g. a
+> schedule change) used to never reach the VPS — that is how the daily-report
+> email schedule silently went stale. `deploy.sh` now re-applies each cron unit
+> (`bk-daily-report`, `bk-scraper-check`, `bk-weekly-sync`) whose **installed**
+> timer differs from the repo's, or whose unit files changed in the pull, by
+> running its `deploy/install-*.sh`. Those need root, so the script calls them
+> with `sudo -n`. If that privilege isn't granted the deploy **stops** and
+> prints the exact `sudo bash deploy/install-*.sh` to run (so drift can never be
+> silent); set `ALLOW_UNIT_DRIFT=1` to deploy the app anyway.
+>
+> For hands-off syncing (recommended, especially under CI), let `bkdash` run
+> just those three installers as root — `sudo visudo -f /etc/sudoers.d/bkdash-deploy`:
+>
+> ```
+> bkdash ALL=(root) NOPASSWD: /usr/bin/bash /home/bkdash/Saleshighligh/deploy/install-daily-report.sh
+> bkdash ALL=(root) NOPASSWD: /usr/bin/bash /home/bkdash/Saleshighligh/deploy/install-scraper-check.sh
+> bkdash ALL=(root) NOPASSWD: /usr/bin/bash /home/bkdash/Saleshighligh/deploy/install-weekly-sync.sh
+> ```
+>
+> (Adjust the `bash` path if `command -v bash` differs.) Note this lets `bkdash`
+> gain root via those repo-owned scripts — fine on a single-admin box; if that
+> matters, skip the rule and run the printed installer by hand when the deploy
+> asks.
 
 ### 8.8 AI narrative auth on the server (optional)
 

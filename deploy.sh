@@ -25,16 +25,76 @@ fi
 
 cd "$APP_DIR"
 
-echo "[1/5] git pull"
+echo "[1/6] git pull"
+PREV_HEAD="$(git rev-parse HEAD 2>/dev/null || echo "")"
 git pull origin "$BRANCH"
 
-echo "[2/5] npm ci"
+echo "[2/6] sync systemd cron units (timers + services) from the repo"
+# A normal deploy only rebuilds + restarts the app, so a repo-only edit to a cron
+# unit (e.g. a *.timer schedule change) never reaches the VPS — which is exactly
+# how the daily-report email schedule silently went stale for days. Here we
+# re-apply each cron unit whose INSTALLED timer differs from the repo's, or whose
+# unit files changed in this pull. bkdash can read the 0644 *.timer files (only
+# the secret-bearing *.service is 0600), so the drift check needs no privilege;
+# applying it does, so we call the installer via `sudo -n` and, if that isn't
+# permitted, stop with the exact command rather than deploy over a drifted
+# schedule. Set ALLOW_UNIT_DRIFT=1 to deploy the app anyway.
+if command -v systemctl >/dev/null 2>&1; then
+  pending=""
+  for u in daily-report scraper-check weekly-sync; do
+    installer="$APP_DIR/deploy/install-$u.sh"
+    repo_timer="$APP_DIR/deploy/bk-$u.timer"
+    inst_timer="/etc/systemd/system/bk-$u.timer"
+    [ -f "$installer" ] || continue
+    need=0
+    if [ ! -f "$inst_timer" ]; then
+      need=1                                    # not installed on this host yet
+    elif [ -f "$repo_timer" ] && ! cmp -s "$repo_timer" "$inst_timer"; then
+      need=1                                    # installed timer drifted from the repo
+    elif [ -n "$PREV_HEAD" ] && ! git diff --quiet "$PREV_HEAD" HEAD -- \
+         "deploy/bk-$u.timer" "deploy/bk-$u.service" "deploy/install-$u.sh" 2>/dev/null; then
+      need=1                                    # a unit file changed in this pull
+    fi
+    if [ "$need" != 1 ]; then
+      echo "    bk-$u: up to date"
+      continue
+    fi
+    echo "    bk-$u: changed -> applying deploy/install-$u.sh"
+    if out="$(sudo -n bash "$installer" 2>&1)"; then
+      echo "    bk-$u: synced"
+    else
+      echo "    bk-$u: could not apply automatically" >&2
+      printf '%s\n' "$out" | tail -n 3 | sed 's/^/        /' >&2
+      pending="$pending $u"
+    fi
+  done
+  if [ -n "$pending" ]; then
+    {
+      echo ""
+      echo "systemd cron unit(s) changed but could not be installed automatically:$pending"
+      echo "Apply once by hand (then re-deploy):"
+      for u in $pending; do echo "    sudo bash $APP_DIR/deploy/install-$u.sh"; done
+      echo "…or let bkdash sync them hands-off — add with 'sudo visudo -f /etc/sudoers.d/bkdash-deploy':"
+      for u in $pending; do echo "    bkdash ALL=(root) NOPASSWD: /usr/bin/bash $APP_DIR/deploy/install-$u.sh"; done
+    } >&2
+    if [ "${ALLOW_UNIT_DRIFT:-0}" = 1 ]; then
+      echo "  ALLOW_UNIT_DRIFT=1 set -> continuing despite drift." >&2
+    else
+      echo "  (set ALLOW_UNIT_DRIFT=1 to deploy the app anyway.)" >&2
+      exit 1
+    fi
+  fi
+else
+  echo "    systemctl not found -> skipping unit sync"
+fi
+
+echo "[3/6] npm ci"
 npm ci --no-audit --no-fund
 
-echo "[3/5] prisma migrate deploy"
+echo "[4/6] prisma migrate deploy"
 npx prisma migrate deploy
 
-echo "[4/5] next build (the running server keeps serving until the restart)"
+echo "[5/6] next build (the running server keeps serving until the restart)"
 # Pin the Next build id to the deployed commit so an unchanged redeploy reuses the
 # same chunk / server-action ids — this is what stops the "Loading chunk failed" /
 # "Failed to find Server Action" errors that hit tabs opened before a deploy.
@@ -61,7 +121,7 @@ if [ -d .next-prev-static ]; then
   find .next/static -type f -mtime +7 -delete 2>/dev/null || true
 fi
 
-echo "[5/5] restart on :$PORT"
+echo "[6/6] restart on :$PORT"
 # IMPORTANT: there must be exactly ONE supervisor of :$PORT. If the systemd unit
 # (deploy/bk-dashboard.service) is installed and running, let systemd own the
 # process — otherwise this script's own kill+start would fight systemd's
