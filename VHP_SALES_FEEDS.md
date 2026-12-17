@@ -225,6 +225,11 @@ Returns the compiled nationality rows (room nights, guests, vs-LY) and the LOS
 buckets. Then open **Rooms Analytics → Guests & Geography** for that
 property/month.
 
+> **Feed the Marketing Analytics module too.** This same Arrival Guest export
+> also powers the raw **Arrival** fact table behind `/analytics` (multi-year,
+> cross-property). Post the identical CSV to `/api/analytics/arrivals` as well —
+> see **§6**. It's one extra POST of the file you already pulled here.
+
 ---
 
 ## 4. Digital Ads & ROAS (monthly) — `POST /api/sales/ads/sync`
@@ -263,6 +268,88 @@ attach a screenshot and **Compile with AI**, then Save. Each save is one
 recorded month; **"Show all recorded rankings"** lists the full track record and
 the **12-Month Rank Trend** plots it. (Rankings are stored in `PlatformRanking`,
 keyed by period, so re-saving a month overwrites it.)
+
+---
+
+## 6. Marketing Analytics — raw arrivals — `POST /api/analytics/arrivals`
+
+**Source:** the **same VHP Arrival Guest report as §3** —
+`https://e1-vhp.com/fr/report/arrival-guest`. Where §3 _compiles_ a month's
+arrivals into nationality + length-of-stay aggregates for the Sales Highlight,
+this feed stores the **raw, per-reservation rows** in a persistent `Arrival`
+fact table that powers the **Marketing Analytics** module (`/analytics`):
+multi-year, cross-property views of channel mix, ADR, room types, nationality &
+geography, lead time, seasonality, day-of-week demand and the property
+comparison. Nothing is recomputed on the scraper side — the server parses and
+derives everything.
+
+**Dashboard section:** the whole **Analytics** area (sidebar → _Analytics_).
+
+### Simplest wiring — post the CSV you already pulled for §3
+
+You already download this report per property for §3. Send the **exact same
+CSV** to this endpoint as well — one extra POST of the identical body:
+
+```
+POST https://dashboard.bluekarmasecrets.com/api/analytics/arrivals
+Authorization: Bearer <SALES_API_TOKEN | IMPORT_API_TOKEN>
+Content-Type: application/json
+
+{ "property": "BKDS", "csv": "<the full Arrival Guest CSV text>", "source": "vhp:arrival-guest" }
+```
+
+- `property` is **required** with `csv` (`BKDS` / `BKDU` / `BKV`) — a
+  single-property CSV export has no property marker inside it.
+- **Send the raw export, not a reduced row set.** The analytics views need the
+  per-reservation columns the report already has — **reservation number, arrival
+  & departure, nights, room rate, room type, nationality, booking agent, created
+  date, status**. (The §3 `arrivals[]` shape only carries country + nights +
+  rooms, which is not enough here.) Posting the CSV keeps every column.
+- **Dates:** VHP's day-first dates (`DD/MM/YY` or `DD/MM/YYYY`, as in §3) are
+  handled server-side — the column's locale is auto-detected from its own rows,
+  so **don't pre-convert** dates or numbers; send them verbatim.
+- **Idempotent:** rows are de-duplicated on `(property, reservation number)` and
+  insert-only, so re-posting a month — or an overlapping date range — adds only
+  genuinely new reservations and never double-counts. Overlap freely.
+
+### Alternatives
+
+- **Structured rows (JSON)** — if you'd rather send parsed rows than the CSV,
+  post `{ "property": "BKDS", "source": "vhp:arrival-guest", "arrivals": [ … ] }`
+  where each row carries as many of these as you have:
+  `reservationNumber`, `arrival`, `departure`, `nights`, `rate`, `roomType`,
+  `nationality`, `agent`, `created` (booking date), `status`, `guests`.
+- **Raw `.xlsx` workbook (base64)** — for a one-shot historical back-fill, a
+  multi-sheet workbook (one sheet per property-month, old `BKS`/`BKU` codes and
+  2-digit years tolerated) can be posted whole:
+  `{ "workbookBase64": "<xlsx base64>", "fallbackProperty": "BKDU", "source": "backfill" }`.
+  (`fallbackProperty` is only used for sheets whose name has no property token.)
+
+### Cadence
+
+- **One-time back-fill:** post as much history as VHP will export (a wide date
+  range per property, or the multi-sheet workbook). This fills the multi-year
+  charts.
+- **Ongoing:** alongside each §3 pull, post the **YTD** Arrival Guest export
+  (1 Jan → today) for each property. Because the feed is idempotent, re-posting
+  the whole year each time simply tops up the new reservations.
+
+### Verify
+
+```
+curl -H "Authorization: Bearer <token>" \
+  "https://dashboard.bluekarmasecrets.com/api/analytics/arrivals"
+```
+
+Returns `{ ok, total, byProperty:[{property,count}], span:{min,max} }`. Each push
+is also recorded in **Admin → Activity** as `analytics_arrivals_import`, and the
+`/analytics` pages populate once rows land.
+
+> **Note — status rows.** Unlike §3 (which drops cancelled / no-show rows), this
+> raw feed stores **every** row and keeps its `status`, so the fact table stays a
+> faithful copy of the export. Treat the analytics figures as _booked/arrived
+> reservations as VHP recorded them_; dedicated cancellation handling is a later
+> enhancement.
 
 ---
 

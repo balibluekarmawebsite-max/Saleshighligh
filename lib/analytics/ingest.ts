@@ -392,11 +392,22 @@ export interface ParseOptions {
   fallbackProperty?: PropertyCode;
   /** Restrict to these sheet names (exact). Default: all. */
   onlySheets?: string[];
+  /**
+   * Read every cell as a raw string instead of letting SheetJS coerce types.
+   * Use this for a plain **CSV** feed: SheetJS guesses `MM/DD/YYYY` for an
+   * ambiguous CSV date (so VHP's `05/06/2026` = 5 June is silently read as
+   * 6 May), whereas keeping the cell as the string `"05/06/2026"` lets
+   * `detectDateLocale` infer DMY from the sheet's own unambiguous rows and
+   * parse every row consistently. Numeric cells arrive as strings too, which
+   * `parseNumber` already handles. Leave off for an `.xlsx` workbook, whose
+   * date cells are real Excel serials that `cellDates` resolves exactly.
+   */
+  rawText?: boolean;
 }
 
 /** Parse a VHP arrival workbook (as a Buffer / ArrayBuffer) into records. */
 export function parseArrivalWorkbook(data: Buffer | ArrayBuffer | Uint8Array, opts: ParseOptions = {}): IngestResult {
-  const wb = XLSX.read(data, { type: "buffer", cellDates: true });
+  const wb = XLSX.read(data, opts.rawText ? { type: "buffer", raw: true } : { type: "buffer", cellDates: true });
   const sheets: IngestSheetSummary[] = [];
   const issues: IngestIssue[] = [];
   const byKey = new Map<string, ArrivalRecord>();

@@ -9,6 +9,7 @@ import {
   mapHeaders,
   normalizeAgent,
   normalizeRoomCode,
+  parseArrivalWorkbook,
   parseCellDate,
   parseDateParts,
   parseNumber,
@@ -170,5 +171,50 @@ describe("toPropertyCode", () => {
     expect(toPropertyCode("bkds")).toBe("BKDS");
     expect(toPropertyCode("BKV")).toBe("BKV");
     expect(toPropertyCode("XXX")).toBeNull();
+  });
+});
+
+describe("parseArrivalWorkbook — raw CSV feed (rawText)", () => {
+  // VHP's Arrival Guest CSV uses DD/MM/YYYY. The decisive case is a date whose
+  // day ≤ 12 (05/06/2026 = 5 June): read naively, SheetJS coerces it to 6 May.
+  // rawText keeps the cell a string so the column's DMY locale (inferred from
+  // the unambiguous 20/06/2026 row) governs every row.
+  const csv = [
+    "Reservation No,Arrival,Departure,Nights,Room Rate,Room Type,Nationality,Agent,Created,Status",
+    "11855,05/06/2026,07/06/2026,2,3364141,1BSUI,GBR,Booking.com,19/05/2026,CheckedOut",
+    "11856,20/06/2026,23/06/2026,3,2.500.000,1BDLX,AUS,Expedia,02/06/2026,Reserved",
+  ].join("\n");
+
+  it("parses DMY dates correctly (not mis-coerced to MDY)", () => {
+    const res = parseArrivalWorkbook(Buffer.from(csv, "utf8"), { fallbackProperty: "BKDS", rawText: true });
+    expect(res.records).toHaveLength(2);
+    const [a, b] = res.records;
+    // 05/06/2026 is 5 June — NOT 6 May (the naive-SheetJS bug this guards).
+    expect(iso(a!.arrivalDate)).toBe("2026-06-05");
+    expect(iso(a!.departureDate)).toBe("2026-06-07");
+    expect(iso(b!.arrivalDate)).toBe("2026-06-20");
+  });
+
+  it("maps the rich analytics fields from the raw row", () => {
+    const res = parseArrivalWorkbook(Buffer.from(csv, "utf8"), { fallbackProperty: "BKDS", rawText: true });
+    const a = res.records[0]!;
+    expect(a.propertyCode).toBe("BKDS");
+    expect(a.reservationNumber).toBe("11855");
+    expect(a.nights).toBe(2);
+    expect(a.nightlyRate).toBe(3364141); // numeric string parsed
+    expect(a.channel).toBe("OTA");
+    expect(a.agentName).toBe("Booking.com");
+    expect(a.countryCode).toBe("GB"); // GBR alpha-3 → alpha-2
+    expect(a.reservationStatus).toBe("CheckedOut");
+    // lead time = arrival − booking = 5 Jun − 19 May = 17 days.
+    expect(iso(a.bookingDate)).toBe("2026-05-19");
+    expect(a.leadTimeDays).toBe(17);
+    // Indonesian thousands separators on the second row's rate.
+    expect(res.records[1]!.nightlyRate).toBe(2500000);
+  });
+
+  it("drops every row when no property can be resolved (CSV sheet-name has no property token, no fallback)", () => {
+    const res = parseArrivalWorkbook(Buffer.from(csv, "utf8"), { rawText: true });
+    expect(res.records).toHaveLength(0);
   });
 });

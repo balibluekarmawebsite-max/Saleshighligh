@@ -38,8 +38,12 @@ function checkToken(req: NextRequest): Response | null {
  *                     "nationality": "GBR", "agent": "Booking.com",
  *                     "created": "2026-05-19" }, ... ] }
  *
- *   // (b) a raw workbook (base64), one or many sheets
+ *   // (b) a raw .xlsx workbook (base64), one or many sheets
  *   { "workbookBase64": "<xlsx base64>", "fallbackProperty": "BKDU", "source": "upload" }
+ *
+ *   // (c) the raw VHP "Arrival Guest" CSV text, verbatim — the SAME body the
+ *   //     /api/sales/guests feed accepts, so the scraper posts one export to both
+ *   { "property": "BKDS", "csv": "<the full CSV text>", "source": "vhp:arrival-guest" }
  *
  * Inserts are idempotent on (propertyCode, reservationNumber): a re-push adds
  * only new reservations. Excluded from auth middleware.
@@ -57,13 +61,24 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // (b) raw workbook push.
-    if (typeof body.workbookBase64 === "string" && body.workbookBase64.trim()) {
-      const buf = Buffer.from(body.workbookBase64, "base64");
-      const fallbackProperty = toPropertyCode(body.fallbackProperty) ?? undefined;
-      const parsed = parseArrivalWorkbook(buf, { fallbackProperty });
+    // (b)/(c) raw file push — a base64 .xlsx workbook, or the raw Arrival Guest
+    // CSV text (the same `{property, csv}` body the /api/sales/guests feed takes).
+    const workbookBase64 = typeof body.workbookBase64 === "string" ? body.workbookBase64.trim() : "";
+    const csvText = typeof body.csv === "string" ? body.csv.trim() : "";
+    if (workbookBase64 || csvText) {
+      // `property` is accepted as an alias for `fallbackProperty` so the scraper
+      // can post an identical body to this endpoint and /api/sales/guests.
+      const fallbackProperty = toPropertyCode(body.fallbackProperty ?? body.property) ?? undefined;
+      // A single-property CSV export has no property token in its sheet name, so
+      // the property must come from the request or every row is dropped.
+      if (csvText && !workbookBase64 && !fallbackProperty) {
+        return Response.json({ ok: false, error: 'property must be "BKDS", "BKDU" or "BKV" when sending csv.' }, { status: 400 });
+      }
+      const buf = workbookBase64 ? Buffer.from(workbookBase64, "base64") : Buffer.from(csvText, "utf8");
+      // CSV cells are read raw so VHP's ambiguous DMY dates aren't mis-coerced.
+      const parsed = parseArrivalWorkbook(buf, { fallbackProperty, rawText: !workbookBase64 });
       const result = await applyArrivals(parsed.records, {
-        source: typeof body.source === "string" ? body.source : "vhp:workbook",
+        source: typeof body.source === "string" ? body.source : workbookBase64 ? "vhp:workbook" : "vhp:arrival-guest",
         fileName: typeof body.fileName === "string" ? body.fileName : undefined,
         rowsSeen: parsed.rowsSeen,
         rowsSkipped: parsed.skipped,
