@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import {
+  ANALYTICS_NAV,
   DAILY_NAV,
   DASHBOARD_NAV,
   MOS_NAV,
@@ -38,7 +39,14 @@ export function MobileNav({
   const project = projectForPath(pathname);
   const isQr = project === "qr";
   const isMos = project === "mos";
-  const flatHome = isQr ? "/qr" : isMos ? "/marketing-os" : null;
+  const isAnalytics = project === "analytics";
+  const flatHome = isQr
+    ? "/qr"
+    : isMos
+      ? "/marketing-os"
+      : isAnalytics
+        ? "/analytics"
+        : null;
   const base =
     project === "weekly"
       ? "weekly"
@@ -50,11 +58,13 @@ export function MobileNav({
     ? QR_NAV
     : isMos
       ? MOS_NAV
-      : project === "weekly"
-        ? WEEKLY_NAV
-        : project === "daily"
-          ? DAILY_NAV
-          : DASHBOARD_NAV;
+      : isAnalytics
+        ? ANALYTICS_NAV
+        : project === "weekly"
+          ? WEEKLY_NAV
+          : project === "daily"
+            ? DAILY_NAV
+            : DASHBOARD_NAV;
   const visibleNav =
     isMos && mosSections
       ? navItems.filter((item) => {

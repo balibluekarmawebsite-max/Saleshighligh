@@ -8,6 +8,7 @@ import { Building2, ChevronDown, Settings } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import {
   ADMIN_NAV,
+  ANALYTICS_NAV,
   DAILY_NAV,
   DASHBOARD_NAV,
   MOS_NAV,
@@ -71,9 +72,16 @@ export function Sidebar({
   const isGroup = property === "GROUP";
   const isQr = project === "qr";
   const isMos = project === "mos";
-  // QR Codes and Marketing OS are "flat" areas: their nav hrefs are absolute,
-  // not scoped to /[property]/[period]. Their home base is the project root.
-  const flatHome = isQr ? "/qr" : isMos ? "/marketing-os" : null;
+  const isAnalytics = project === "analytics";
+  // QR Codes, Marketing OS and Marketing Analytics are "flat" areas: their nav
+  // hrefs are absolute, not scoped to /[property]/[period]. Home = project root.
+  const flatHome = isQr
+    ? "/qr"
+    : isMos
+      ? "/marketing-os"
+      : isAnalytics
+        ? "/analytics"
+        : null;
 
   const base =
     project === "weekly"
@@ -86,11 +94,13 @@ export function Sidebar({
     ? QR_NAV
     : isMos
       ? MOS_NAV
-      : project === "weekly"
-        ? WEEKLY_NAV
-        : project === "daily"
-          ? DAILY_NAV
-          : DASHBOARD_NAV;
+      : isAnalytics
+        ? ANALYTICS_NAV
+        : project === "weekly"
+          ? WEEKLY_NAV
+          : project === "daily"
+            ? DAILY_NAV
+            : DASHBOARD_NAV;
   // In Marketing OS, hide sub-sections the user may not open (Home always shown).
   const visibleNav =
     isMos && mosSections

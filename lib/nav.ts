@@ -10,11 +10,13 @@ import {
   FileText,
   Flower2,
   FolderKanban,
+  Globe2,
   Images,
   LayoutDashboard,
   LineChart,
   ListChecks,
   Megaphone,
+  PieChart,
   Plus,
   QrCode,
   Rocket,
@@ -29,7 +31,7 @@ import {
 } from "lucide-react";
 
 /** The top-level projects in the app. Each has its own section menu. */
-export type ProjectKey = "sales" | "weekly" | "daily" | "qr" | "mos";
+export type ProjectKey = "sales" | "weekly" | "daily" | "qr" | "mos" | "analytics";
 
 export interface ProjectDef {
   key: ProjectKey;
@@ -53,6 +55,12 @@ export const PROJECTS: ProjectDef[] = [
     icon: CalendarRange,
   },
   { key: "daily", label: "Daily Report", href: "/daily", icon: CalendarClock },
+  {
+    key: "analytics",
+    label: "Marketing Analytics",
+    href: "/analytics",
+    icon: PieChart,
+  },
   { key: "mos", label: "Marketing OS", href: "/marketing-os", icon: Rocket },
   { key: "qr", label: "QR Codes", href: "/qr", icon: QrCode },
 ];
@@ -61,6 +69,7 @@ export const PROJECTS: ProjectDef[] = [
 export function projectForPath(pathname: string): ProjectKey {
   if (pathname.startsWith("/weekly")) return "weekly";
   if (pathname.startsWith("/daily")) return "daily";
+  if (pathname.startsWith("/analytics")) return "analytics";
   if (pathname.startsWith("/marketing-os")) return "mos";
   if (pathname.startsWith("/qr")) return "qr";
   return "sales";
@@ -128,6 +137,17 @@ export const DAILY_NAV: DashNavItem[] = [
 export const QR_NAV: DashNavItem[] = [
   { label: "All QR Codes", href: "/qr", icon: QrCode },
   { label: "Create QR", href: "/qr/new", icon: Plus },
+];
+
+// ─── Marketing Analytics (flat area; hrefs ABSOLUTE; filters via query params) ─
+
+export const ANALYTICS_NAV: DashNavItem[] = [
+  { label: "Overview", href: "/analytics", icon: LayoutDashboard },
+  { label: "Markets & Geography", href: "/analytics/markets", icon: Globe2 },
+  { label: "Channels & Segments", href: "/analytics/channels", icon: Share2 },
+  { label: "Product & Stay", href: "/analytics/product", icon: BedDouble },
+  { label: "Seasonality", href: "/analytics/seasonality", icon: CalendarRange },
+  { label: "Data Quality", href: "/analytics/data-quality", icon: BadgeCheck },
 ];
 
 // ─── Marketing OS (flat area; hrefs are ABSOLUTE, not property/period scoped) ──
@@ -267,6 +287,19 @@ export function qrSectionTitle(pathname: string): string {
   if (pathname === "/qr/new") return "Create QR Code";
   if (pathname.startsWith("/qr/") && pathname !== "/qr") return "QR Code";
   return "QR Codes";
+}
+
+// ─── Marketing Analytics titles ─────────────────────────────────────────────
+
+/** Human title for a Marketing Analytics page, derived from the pathname. */
+export function analyticsSectionTitle(pathname: string): string {
+  const base = pathname.split("?")[0] ?? pathname;
+  const exact = ANALYTICS_NAV.find((i) => i.href === base);
+  if (exact) return exact.label;
+  const sub = ANALYTICS_NAV.find(
+    (i) => i.href !== "/analytics" && base.startsWith(`${i.href}/`),
+  );
+  return sub?.label ?? "Marketing Analytics";
 }
 
 // ─── Marketing OS titles ────────────────────────────────────────────────────
