@@ -148,6 +148,7 @@ export const ANALYTICS_NAV: DashNavItem[] = [
   { label: "Channels & Segments", href: "/analytics/channels", icon: Share2 },
   { label: "Product & Stay", href: "/analytics/product", icon: BedDouble },
   { label: "Seasonality", href: "/analytics/seasonality", icon: CalendarRange },
+  { label: "Day of Week", href: "/analytics/patterns", icon: CalendarClock },
   { label: "Data Quality", href: "/analytics/data-quality", icon: BadgeCheck },
 ];
 

@@ -11,6 +11,7 @@ import {
   nationalityMix,
   performance,
   rangeDays,
+  roomNightsByWeekday,
   yearRange,
 } from "./calculations";
 import type { ArrivalRecord } from "./types";
@@ -182,5 +183,59 @@ describe("dataQuality", () => {
     expect(dq.leadTimeCoverage).toBeCloseTo(1 / 4, 10);
     expect(dq.dateRange.min).toBe("2024-01-01");
     expect(dq.dateRange.max).toBe("2024-01-04");
+  });
+});
+
+describe("roomNightsByWeekday", () => {
+  const range = monthRange(2024, 1); // Jan 2024; Jan 1 is a Monday
+
+  function byLabel(stats: ReturnType<typeof roomNightsByWeekday>, label: string) {
+    const s = stats.find((x) => x.label === label);
+    if (!s) throw new Error(`no weekday ${label}`);
+    return s;
+  }
+
+  it("allocates each night to its own weekday", () => {
+    // Fri Jan 5 → Fri, Sat, Sun.
+    const stats = roomNightsByWeekday([rec({ arrivalDate: "2024-01-05", nights: 3 })], range);
+    expect(byLabel(stats, "Fri").roomNights).toBe(1);
+    expect(byLabel(stats, "Sat").roomNights).toBe(1);
+    expect(byLabel(stats, "Sun").roomNights).toBe(1);
+    expect(byLabel(stats, "Mon").roomNights).toBe(0);
+  });
+
+  it("returns Monday-first order and flags Fri/Sat as weekend", () => {
+    const stats = roomNightsByWeekday([rec({ arrivalDate: "2024-01-01", nights: 1 })], range);
+    expect(stats.map((s) => s.label)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(byLabel(stats, "Fri").isWeekend).toBe(true);
+    expect(byLabel(stats, "Sat").isWeekend).toBe(true);
+    expect(byLabel(stats, "Sun").isWeekend).toBe(false);
+    expect(byLabel(stats, "Mon").isWeekend).toBe(false);
+  });
+
+  it("counts revenue by nightly rate and room-nights by physical rooms", () => {
+    // 1 night on Mon Jan 1, 2 physical rooms, rate 2,000,000.
+    const stats = roomNightsByWeekday(
+      [rec({ arrivalDate: "2024-01-01", nights: 1, physicalRooms: 2, nightlyRate: 2_000_000 })],
+      range,
+    );
+    const mon = byLabel(stats, "Mon");
+    expect(mon.roomNights).toBe(2);
+    expect(mon.revenue).toBe(2_000_000);
+    expect(mon.adr).toBe(1_000_000);
+  });
+
+  it("computes weekday occupancy against weekday capacity", () => {
+    // Jan 2024 has 5 Mondays; BKDS has 18 rooms → 90 available room-nights.
+    const stats = roomNightsByWeekday([rec({ arrivalDate: "2024-01-01", nights: 1 })], range);
+    const mon = byLabel(stats, "Mon");
+    expect(mon.capacityRoomNights).toBe(90);
+    expect(mon.occupancy).toBeCloseTo(1 / 90, 6);
+  });
+
+  it("excludes nights outside the range", () => {
+    // Arrive Jan 31, 3 nights → only Jan 31 is in January.
+    const stats = roomNightsByWeekday([rec({ arrivalDate: "2024-01-31", nights: 3 })], range);
+    expect(stats.reduce((s, x) => s + x.roomNights, 0)).toBe(1);
   });
 });

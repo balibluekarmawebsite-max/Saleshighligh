@@ -444,6 +444,95 @@ export function occupancyByCalendarMonth(
   return out;
 }
 
+// ─── Day-of-week patterns ────────────────────────────────────────────────────
+
+/** getUTCDay() values in Monday-first display order. */
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const WEEKDAY_LABEL: Record<number, string> = {
+  0: "Sun",
+  1: "Mon",
+  2: "Tue",
+  3: "Wed",
+  4: "Thu",
+  5: "Fri",
+  6: "Sat",
+};
+/** Weekend nights: Friday and Saturday. */
+const WEEKEND_DAYS = new Set([5, 6]);
+
+export interface WeekdayStat {
+  /** getUTCDay() value (0 = Sun … 6 = Sat). */
+  weekday: number;
+  label: string;
+  /** Night-accurate occupied room-nights falling on this weekday. */
+  roomNights: number;
+  /** Available room-nights on this weekday (occurrences × rooms). */
+  capacityRoomNights: number;
+  /** Occupancy as a ratio 0–1. */
+  occupancy: number | null;
+  /** Revenue attributable to this weekday's nights, IDR. */
+  revenue: number;
+  /** ADR on this weekday (revenue / room-nights), IDR. */
+  adr: number | null;
+  isWeekend: boolean;
+}
+
+/**
+ * Occupied room-nights by day of week, night-accurate: every night of every
+ * stay is attributed to the weekday it falls on (within the range), mirroring
+ * `allocatedRoomNights` / `allocatedRevenue` — room-nights count physical rooms,
+ * revenue counts the nightly rate (not × rooms). Capacity is the number of each
+ * weekday in the range × the room count, so occupancy is comparable across days.
+ * Returned Monday-first.
+ */
+export function roomNightsByWeekday(
+  records: ArrivalRecord[],
+  range: DateRange,
+  property?: PropertyCode,
+): WeekdayStat[] {
+  const nights: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  const revenue: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  const startMs = range.start.getTime();
+  const endMs = range.end.getTime();
+
+  for (const r of records) {
+    if (property && r.propertyCode !== property) continue;
+    const stayStart = r.arrivalDate.getTime();
+    for (let k = 0; k < r.nights; k++) {
+      const t = stayStart + k * DAY_MS;
+      if (t < startMs || t >= endMs) continue;
+      const wd = new Date(t).getUTCDay();
+      nights[wd]! += r.physicalRooms;
+      revenue[wd]! += r.nightlyRate;
+    }
+  }
+
+  // Available weekday-occurrences in the range × room capacity.
+  const capDays: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  for (let t = startMs; t < endMs; t += DAY_MS) {
+    capDays[new Date(t).getUTCDay()]! += 1;
+  }
+  const rooms = property
+    ? roomCountOf(property)
+    : (Object.keys(roomCountFor(records)) as PropertyCode[]).reduce((s, c) => s + roomCountOf(c), 0);
+
+  return WEEKDAY_ORDER.map((wd) => {
+    const roomNights = nights[wd]!;
+    const capacityRoomNights = capDays[wd]! * rooms;
+    const rev = revenue[wd]!;
+    return {
+      weekday: wd,
+      label: WEEKDAY_LABEL[wd]!,
+      roomNights,
+      capacityRoomNights,
+      occupancy: capacityRoomNights > 0 ? roomNights / capacityRoomNights : null,
+      revenue: rev,
+      adr: roomNights > 0 ? rev / roomNights : null,
+      isWeekend: WEEKEND_DAYS.has(wd),
+    };
+  });
+}
+
 // ─── Data quality ────────────────────────────────────────────────────────────
 
 export interface DataQualitySummary {
