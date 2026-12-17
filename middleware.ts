@@ -49,5 +49,7 @@ export const config = {
   // sub-resources without a session), and the public /q/<code> QR scan-redirect
   // (so printed codes resolve without a login — note "q/" only matches /q/…, so
   // the /qr management area is NOT excluded here and stays protected).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|print|uploads|q/|api/auth|api/cron|api/import|api/jobs|api/daily|api/sales).*)"],
+  // api/analytics is the Marketing Analytics arrival-fact push, self-gated by
+  // SALES_API_TOKEN / IMPORT_API_TOKEN like the other scraper feeds.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|print|uploads|q/|api/auth|api/cron|api/import|api/jobs|api/daily|api/sales|api/analytics).*)"],
 };
