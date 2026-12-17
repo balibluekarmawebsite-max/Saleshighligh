@@ -141,6 +141,9 @@ model Property {
   importHistory ImportHistory[]
   exportHistory ExportHistory[]
 
+  // Marketing Analytics module (raw VHP arrival-list facts)
+  arrivals Arrival[]
+
   // Weekly Reports module (shares the same properties)
   weeklyReports        WeeklyReport[]
   weeklyBudgets        WeeklyBudget[]
@@ -2166,4 +2169,94 @@ model ScraperCheckRun {
 
   @@index([ranAt])
   @@map("scraper_check_runs")
+}
+
+// ─── Marketing Analytics (VHP Arrival-list facts) ───────────────────────────
+// A separate analytics module. Unlike the monthly Sales Highlight — which
+// stores pre-aggregated rows per (property, period) — this keeps the RAW
+// per-reservation arrival facts, multi-year and cross-property, so demand /
+// occupancy / channel / booking-window analytics can slice them on any axis.
+// Fed by the same VHP "Arrival Guest" scrape (pushed to /api/analytics/arrivals)
+// or an admin upload. Every derived metric (occupancy, ADR, RevPAR, lead time,
+// seasonality) is computed in lib/analytics/calculations.ts — never persisted.
+
+/// One realized reservation (an arrival) from the VHP Arrival Guest report.
+/// Deduplicated on (propertyCode, reservationNumber). Only RAW inputs here.
+model Arrival {
+  id                String    @id @default(cuid())
+  /// BKDS / BKDU / BKV.
+  propertyCode      String
+  /// VHP reservation number — the dedup key within a property. The importer
+  /// assigns a synthetic "SYN-…" value when a row carries none.
+  reservationNumber String
+  /// Actual arrival (check-in) date. Analytics bucket by THIS, not the sheet
+  /// month (a sheet can contain arrivals dated outside its labelled month).
+  arrivalDate       DateTime  @db.Date
+  /// Check-out date when known; else null (nights carries the stay length).
+  departureDate     DateTime? @db.Date
+  /// Length of stay in nights (>= 1).
+  nights            Int
+  /// Physical rooms this reservation occupies — the occupancy + rooms-sold
+  /// multiplier. Defaults to 1; combining-unit double-occupancy is deferred
+  /// until the true 2-room codes are confirmed (see the Data Quality page).
+  physicalRooms     Int       @default(1)
+  /// Per-night room rate (ADR) in IDR, as emitted by VHP. Stay room revenue is
+  /// nightlyRate × nights, computed at read time.
+  nightlyRate       Decimal   @db.Decimal(18, 2)
+  /// Guests / pax on the reservation, when supplied.
+  guests            Int?
+  /// Raw PMS room code (e.g. "1BPVL"); display name resolved via RoomTypeNameRule.
+  roomCode          String
+  /// True when roomCode matched a known capacity code for the property.
+  roomCodeMapped    Boolean   @default(true)
+  /// Resolved ISO alpha-2 nationality code (null when unknown/placeholder).
+  countryCode       String?
+  /// Resolved nationality display name ("Unknown" when unresolved).
+  countryName       String
+  /// Normalised booking agent / source string (", T&T" suffix stripped).
+  agentName         String?
+  /// Derived channel bucket: OTA | DIRECT | AGENT | OTHER.
+  channel           String
+  /// Finer channel label when identifiable (e.g. "Booking.com", "Expedia").
+  channelDetail     String?
+  /// Reservation status as reported (e.g. "Departed", "Inhouse").
+  reservationStatus String?
+  /// Date the reservation was created/booked, when known (for lead time).
+  bookingDate       DateTime? @db.Date
+  /// Lead time in days (arrivalDate − bookingDate); null when bookingDate absent.
+  leadTimeDays      Int?
+  /// Source sheet / file name, for provenance + the Data Quality view.
+  sourceSheet       String?
+  importId          String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  import   ArrivalImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
+  property Property       @relation(fields: [propertyCode], references: [code], onDelete: Cascade)
+
+  @@unique([propertyCode, reservationNumber])
+  @@index([propertyCode, arrivalDate])
+  @@index([arrivalDate])
+  @@index([channel])
+  @@index([countryCode])
+  @@map("arrivals")
+}
+
+/// Audit row for one arrival-list import batch (admin upload or scraper push).
+model ArrivalImport {
+  id           String    @id @default(cuid())
+  source       String?
+  fileName     String?
+  rowsSeen     Int       @default(0)
+  rowsImported Int       @default(0)
+  rowsSkipped  Int       @default(0)
+  rangeStart   DateTime? @db.Date
+  rangeEnd     DateTime? @db.Date
+  uploadedBy   String?
+  notes        String?
+  createdAt    DateTime  @default(now())
+
+  arrivals Arrival[]
+
+  @@map("arrival_imports")
 }
