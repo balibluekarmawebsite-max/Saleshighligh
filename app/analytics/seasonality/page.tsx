@@ -1,6 +1,11 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { ExportableCard } from "@/components/dashboard/exportable-card";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { MetricBars, type BarRow } from "@/components/analytics/metric-bars";
+import {
+  SeasonalityLinesChart,
+  type SeasonalitySeries,
+} from "@/components/analytics/charts/seasonality-lines-chart";
 import { monthlySeries, occupancyByCalendarMonth } from "@/lib/analytics/calculations";
 import {
   loadForFilter,
@@ -51,11 +56,28 @@ export default async function AnalyticsSeasonalityPage({
   // index occupancy by `${year}-${month}`.
   const occAt = new Map(series.map((s) => [`${s.year}-${s.month}`, s.occupancy]));
 
+  // One line per year; occupancy as a 0–100 percentage, null where a month has no data.
+  const lineSeries: SeasonalitySeries[] = years.map((y) => ({
+    year: y,
+    values: MONTHS.map((_, i) => {
+      const occ = occAt.get(`${y}-${i + 1}`);
+      return occ == null ? null : occ * 100;
+    }),
+  }));
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <p className="text-sm text-muted-foreground">
         {propertyLabel(filter.property)} · seasonality across {fromY === toY ? fromY : `${fromY}–${toY}`} (all years)
       </p>
+
+      <ExportableCard
+        title="Occupancy by month, per year"
+        description="One line per year — compare the shape of the season year over year."
+        fileName={`analytics-seasonality-${filter.property}`}
+      >
+        <SeasonalityLinesChart months={MONTHS} series={lineSeries} />
+      </ExportableCard>
 
       <SectionCard title="Average occupancy by month" description="Pooled across every year of data.">
         <MetricBars rows={monthBars} />

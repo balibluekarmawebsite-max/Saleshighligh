@@ -1,6 +1,8 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { ExportableCard } from "@/components/dashboard/exportable-card";
 import { SectionCard } from "@/components/dashboard/section-card";
-import { MetricBars, type BarRow } from "@/components/analytics/metric-bars";
+import { NationalityMap } from "@/components/charts/nationality-map";
+import { RankedBarChart } from "@/components/analytics/charts/ranked-bar-chart";
 import { nationalityMix } from "@/lib/analytics/calculations";
 import {
   filterRangeLabel,
@@ -32,12 +34,14 @@ export default async function AnalyticsMarketsPage({
   const nat = nationalityMix(records, range, prop);
   const totalNights = nat.reduce((s, n) => s + n.roomNights, 0);
   const totalArrivals = nat.reduce((s, n) => s + n.arrivals, 0);
-  const topRows: BarRow[] = nat.slice(0, 15).map((n) => ({
-    label: n.countryName,
-    weight: n.roomNights,
-    valueLabel: `${(n.share * 100).toFixed(1)}%`,
-    caption: `${formatNumber(n.roomNights)} room-nights`,
+
+  const mapData = nat.map((n) => ({
+    countryCode: n.countryCode,
+    countryName: n.countryName,
+    roomNights: n.roomNights,
+    sharePct: n.share * 100,
   }));
+  const topBars = nat.slice(0, 15).map((n) => ({ label: n.countryName, value: n.roomNights }));
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -46,9 +50,21 @@ export default async function AnalyticsMarketsPage({
         {formatNumber(totalArrivals)} arrivals
       </p>
 
-      <SectionCard title="Top 15 source markets" description="By room-nights share.">
-        <MetricBars rows={topRows} />
-      </SectionCard>
+      <ExportableCard
+        title="Source markets"
+        description="Room-nights by guest nationality — darker is stronger."
+        fileName={`analytics-markets-map-${filter.property}-${filter.year}`}
+      >
+        <NationalityMap data={mapData} selectedCode={null} />
+      </ExportableCard>
+
+      <ExportableCard
+        title="Top 15 markets"
+        description="By room-nights."
+        fileName={`analytics-markets-top15-${filter.property}-${filter.year}`}
+      >
+        <RankedBarChart data={topBars} valueFormat="number" />
+      </ExportableCard>
 
       <SectionCard title="All markets" description="Ranked by room-nights.">
         <div className="overflow-x-auto">

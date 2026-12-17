@@ -1,6 +1,9 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { ExportableCard } from "@/components/dashboard/exportable-card";
 import { SectionCard } from "@/components/dashboard/section-card";
-import { MetricBars, type BarRow } from "@/components/analytics/metric-bars";
+import { LosChart, type LosDatum } from "@/components/charts/los-chart";
+import { LeadTimeChart } from "@/components/analytics/charts/lead-time-chart";
+import { RankedBarChart } from "@/components/analytics/charts/ranked-bar-chart";
 import {
   averageLengthOfStay,
   bookingWindow,
@@ -24,7 +27,7 @@ export default async function AnalyticsProductPage({
   searchParams: Record<string, string | string[] | undefined>;
 }) {
   const filter = parseAnalyticsFilter(searchParams);
-  const { records, range } = await loadForFilter(filter);
+  const { records, range, prevRange } = await loadForFilter(filter);
   const prop = filter.property === "GROUP" ? undefined : filter.property;
 
   if (records.length === 0) {
@@ -37,19 +40,23 @@ export default async function AnalyticsProductPage({
 
   const roomTypes = roomTypeMix(records, range, prop);
   const los = lengthOfStay(records, range, prop);
+  const prevLos = prevRange ? lengthOfStay(records, prevRange, prop) : null;
+  const prevByBucket = new Map((prevLos ?? []).map((b) => [b.bucket, b.roomNights]));
   const avgLos = averageLengthOfStay(records, range, prop);
   const bw = bookingWindow(records, range, prop);
 
-  const losRows: BarRow[] = los
-    .filter((b) => b.arrivals > 0)
-    .map((b) => ({
-      label: `${b.bucket} night${b.bucket === "1" ? "" : "s"}`,
-      weight: b.arrivals,
-      valueLabel: `${(b.share * 100).toFixed(1)}%`,
-      caption: `${formatNumber(b.arrivals)} reservations`,
-    }));
+  const roomTypeBars = roomTypes
+    .slice(0, 12)
+    .map((r) => ({ label: r.roomCode === UNMAPPED_ROOM_CODE ? "Unmapped" : r.roomCode, value: r.revenue }));
 
-  const hasUnmapped = roomTypes.some((r) => !r.mapped);
+  const losData: LosDatum[] = los.map((b) => ({
+    bucket: b.bucket,
+    thisYear: b.roomNights,
+    lastYear: prevLos ? (prevByBucket.get(b.bucket) ?? 0) : null,
+  }));
+
+  const leadTime = bw.buckets.map((b) => ({ bucket: b.label, share: b.share * 100, adr: b.adr }));
+  const hasLegacy = roomTypes.some((r) => !r.mapped && r.roomCode !== UNMAPPED_ROOM_CODE);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -58,9 +65,17 @@ export default async function AnalyticsProductPage({
         {avgLos != null ? ` · avg stay ${avgLos.toFixed(1)} nights` : ""}
       </p>
 
+      <ExportableCard
+        title="Room-type revenue"
+        description="Room revenue by PMS room code (top 12)."
+        fileName={`analytics-room-types-${filter.property}-${filter.year}`}
+      >
+        <RankedBarChart data={roomTypeBars} valueFormat="idr" labelWidth={110} />
+      </ExportableCard>
+
       <SectionCard
         title="Room types"
-        description="By revenue. Codes not in the confirmed capacity list are flagged as unmapped (still counted at property level)."
+        description="By revenue. Known codes outside the confirmed capacity list are flagged legacy; unrecognised codes are pooled as Unmapped — both still count at property level."
       >
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -78,7 +93,7 @@ export default async function AnalyticsProductPage({
                 <tr key={r.roomCode} className="border-b border-border/50">
                   <td className="py-2 pr-4 font-medium text-foreground">
                     {r.roomCode === UNMAPPED_ROOM_CODE ? "Unmapped" : r.roomCode}
-                    {!r.mapped && (
+                    {!r.mapped && r.roomCode !== UNMAPPED_ROOM_CODE && (
                       <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
                         legacy
                       </span>
@@ -93,7 +108,7 @@ export default async function AnalyticsProductPage({
             </tbody>
           </table>
         </div>
-        {hasUnmapped && (
+        {hasLegacy && (
           <p className="mt-4 text-xs text-muted-foreground">
             Legacy codes await a confirmed room-type mapping — see the Data Quality page.
           </p>
@@ -101,37 +116,25 @@ export default async function AnalyticsProductPage({
       </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Length of stay" description="Distribution of reservations by nights.">
-          <MetricBars rows={losRows} />
-        </SectionCard>
+        <ExportableCard
+          title="Length of stay"
+          description={prevLos ? "Room-nights by nights bucket, this year vs last." : "Room-nights by nights bucket."}
+          fileName={`analytics-los-${filter.property}-${filter.year}`}
+        >
+          <LosChart data={losData} />
+        </ExportableCard>
 
-        <SectionCard
+        <ExportableCard
           title="Booking window"
           description={`Lead time to arrival · coverage ${(bw.coverage * 100).toFixed(0)}%${bw.avgLeadTimeDays != null ? ` · avg ${Math.round(bw.avgLeadTimeDays)} days` : ""}.`}
+          fileName={`analytics-lead-time-${filter.property}-${filter.year}`}
         >
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="py-2 pr-4 font-medium">Window</th>
-                  <th className="py-2 pr-4 text-right font-medium">Reservations</th>
-                  <th className="py-2 pr-4 text-right font-medium">Share</th>
-                  <th className="py-2 text-right font-medium">ADR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bw.buckets.map((b) => (
-                  <tr key={b.key} className="border-b border-border/50">
-                    <td className="py-2 pr-4 font-medium text-foreground">{b.label}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(b.arrivals)}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{(b.share * 100).toFixed(1)}%</td>
-                    <td className="py-2 text-right tabular-nums">{formatIDR(b.adr)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </SectionCard>
+          {bw.withLeadTime > 0 ? (
+            <LeadTimeChart data={leadTime} />
+          ) : (
+            <p className="text-sm text-muted-foreground">No booking dates in range.</p>
+          )}
+        </ExportableCard>
       </div>
     </div>
   );

@@ -1,8 +1,10 @@
+import { ExportableCard } from "@/components/dashboard/exportable-card";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { SectionCard } from "@/components/dashboard/section-card";
-import { Sparkline } from "@/components/dashboard/sparkline";
-import { MetricBars, type BarRow } from "@/components/analytics/metric-bars";
+import { RevenueMixChart } from "@/components/charts/revenue-mix-chart";
+import { LeadTimeChart } from "@/components/analytics/charts/lead-time-chart";
+import { MonthlyTrendChart } from "@/components/analytics/charts/monthly-trend-chart";
+import { RankedBarChart } from "@/components/analytics/charts/ranked-bar-chart";
 import {
   bookingWindow,
   channelMix,
@@ -26,6 +28,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export default async function AnalyticsOverviewPage({
   searchParams,
 }: {
@@ -48,138 +52,85 @@ export default async function AnalyticsOverviewPage({
 
   const perf = performance(records, range, prop);
   const prev = prevRange ? performance(records, prevRange, prop) : null;
-
   const occPts =
-    perf.occupancy != null && prev?.occupancy != null
-      ? (perf.occupancy - prev.occupancy) * 100
-      : null;
+    perf.occupancy != null && prev?.occupancy != null ? (perf.occupancy - prev.occupancy) * 100 : null;
 
   const fromY = range.start.getUTCFullYear();
   const toY = range.end.getUTCFullYear() - 1;
   const series = monthlySeries(records, fromY, toY, prop);
-  const revSpark = series.map((s) => s.roomRevenue);
   const occSpark = series.map((s) => (s.occupancy ?? 0) * 100);
+  const revSpark = series.map((s) => s.roomRevenue);
+  const trend = series.map((s) => ({
+    label: fromY === toY ? MONTHS[s.month - 1]! : `${MONTHS[s.month - 1]} ’${String(s.year).slice(2)}`,
+    roomRevenue: s.roomRevenue,
+    occupancy: s.occupancy != null ? s.occupancy * 100 : null,
+  }));
 
   const channel = channelMix(records, range, prop);
-  const totalChannelNights = channel.reduce((s, c) => s + c.roomNights, 0);
-  const channelRows: BarRow[] = channel.map((c) => ({
-    label: c.label,
-    weight: c.roomNights,
-    valueLabel: `${(c.share * 100).toFixed(1)}%`,
-    caption: `${formatNumber(c.roomNights)} room-nights · ${formatIDRCompact(c.revenue)}`,
-  }));
+  const channelDonut = channel.map((c) => ({ label: c.label, value: c.roomNights }));
 
-  const nat = nationalityMix(records, range, prop).slice(0, 8);
-  const natRows: BarRow[] = nat.map((n) => ({
-    label: n.countryName,
-    weight: n.roomNights,
-    valueLabel: `${(n.share * 100).toFixed(1)}%`,
-    caption: `${formatNumber(n.roomNights)} room-nights · ${formatNumber(n.arrivals)} arrivals`,
-  }));
+  const nat = nationalityMix(records, range, prop).slice(0, 10);
+  const marketBars = nat.map((n) => ({ label: n.countryName, value: n.roomNights }));
 
   const bw = bookingWindow(records, range, prop);
+  const leadTime = bw.buckets.map((b) => ({ bucket: b.label, share: b.share * 100, adr: b.adr }));
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <p className="text-sm text-muted-foreground">
-        {propertyLabel(filter.property)} · {filterRangeLabel(filter)} ·{" "}
-        {formatNumber(records.length)} reservations loaded
+        {propertyLabel(filter.property)} · {filterRangeLabel(filter)} · {formatNumber(perf.arrivals)} reservations
         {prev ? " · deltas are year-on-year" : ""}
       </p>
 
       {/* KPI row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <KpiCard
-          label="Occupancy"
-          value={formatRatioPct(perf.occupancy)}
-          deltaPct={occPts}
-          deltaUnit="pts"
-          spark={occSpark}
-        />
+        <KpiCard label="Occupancy" value={formatRatioPct(perf.occupancy)} deltaPct={occPts} deltaUnit="pts" spark={occSpark} />
         <KpiCard label="ADR" value={formatIDR(perf.adr)} deltaPct={variancePercent(perf.adr, prev?.adr)} />
         <KpiCard label="RevPAR" value={formatIDR(perf.revpar)} deltaPct={variancePercent(perf.revpar, prev?.revpar)} />
-        <KpiCard
-          label="Room Revenue"
-          value={formatIDRCompact(perf.roomRevenue)}
-          deltaPct={variancePercent(perf.roomRevenue, prev?.roomRevenue)}
-          spark={revSpark}
-        />
-        <KpiCard
-          label="Arrivals"
-          value={formatNumber(perf.arrivals)}
-          deltaPct={variancePercent(perf.arrivals, prev?.arrivals)}
-        />
-        <KpiCard
-          label="Room-nights sold"
-          value={formatNumber(perf.roomNights)}
-          deltaPct={variancePercent(perf.roomNights, prev?.roomNights)}
-        />
+        <KpiCard label="Room Revenue" value={formatIDRCompact(perf.roomRevenue)} deltaPct={variancePercent(perf.roomRevenue, prev?.roomRevenue)} spark={revSpark} />
+        <KpiCard label="Arrivals" value={formatNumber(perf.arrivals)} deltaPct={variancePercent(perf.arrivals, prev?.arrivals)} />
+        <KpiCard label="Room-nights sold" value={formatNumber(perf.roomNights)} deltaPct={variancePercent(perf.roomNights, prev?.roomNights)} />
       </div>
+
+      <ExportableCard
+        title="Monthly performance"
+        description={`Room revenue (bars) and occupancy (line) by month, ${fromY === toY ? fromY : `${fromY}–${toY}`}.`}
+        fileName={`analytics-trend-${filter.property}-${filter.year}`}
+      >
+        {trend.length > 0 ? <MonthlyTrendChart data={trend} /> : <p className="text-sm text-muted-foreground">No monthly data.</p>}
+      </ExportableCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard
+        <ExportableCard
           title="Channel mix"
-          description={`Share of room-nights by booking channel (${formatNumber(totalChannelNights)} total).`}
+          description="Share of room-nights by booking channel."
+          fileName={`analytics-channels-${filter.property}-${filter.year}`}
         >
-          <MetricBars rows={channelRows} />
-        </SectionCard>
+          {channelDonut.length > 0 ? <RevenueMixChart data={channelDonut} valueFormat="number" /> : <p className="text-sm text-muted-foreground">No channel data.</p>}
+        </ExportableCard>
 
-        <SectionCard title="Top source markets" description="Guest nationality by room-nights.">
-          <MetricBars rows={natRows} />
-        </SectionCard>
+        <ExportableCard
+          title="Top source markets"
+          description="Guest nationality by room-nights (top 10)."
+          fileName={`analytics-markets-${filter.property}-${filter.year}`}
+        >
+          {marketBars.length > 0 ? <RankedBarChart data={marketBars} valueFormat="number" /> : <p className="text-sm text-muted-foreground">No market data.</p>}
+        </ExportableCard>
       </div>
 
-      <SectionCard
+      <ExportableCard
         title="Booking window"
-        description={`Lead time from booking to arrival. Coverage ${(bw.coverage * 100).toFixed(0)}% (${formatNumber(bw.withLeadTime)} of ${formatNumber(bw.total)} reservations carry a booking date)${bw.avgLeadTimeDays != null ? ` · avg ${Math.round(bw.avgLeadTimeDays)} days` : ""}.`}
+        description={`Lead time from booking to arrival · coverage ${(bw.coverage * 100).toFixed(0)}% (${formatNumber(bw.withLeadTime)} of ${formatNumber(bw.total)})${bw.avgLeadTimeDays != null ? ` · avg ${Math.round(bw.avgLeadTimeDays)} days` : ""}.`}
+        fileName={`analytics-booking-window-${filter.property}-${filter.year}`}
       >
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="py-2 pr-4 font-medium">Window</th>
-                <th className="py-2 pr-4 text-right font-medium">Reservations</th>
-                <th className="py-2 pr-4 text-right font-medium">Share</th>
-                <th className="py-2 text-right font-medium">Avg rate (ADR)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bw.buckets.map((b) => (
-                <tr key={b.key} className="border-b border-border/50">
-                  <td className="py-2 pr-4 font-medium text-foreground">{b.label}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(b.arrivals)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{(b.share * 100).toFixed(1)}%</td>
-                  <td className="py-2 text-right tabular-nums">{formatIDR(b.adr)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        title="Monthly trend"
-        description={`Occupancy and room revenue by month across ${fromY === toY ? fromY : `${fromY}–${toY}`}.`}
-      >
-        <div className="grid gap-6 sm:grid-cols-2">
-          <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Occupancy</p>
-            {occSpark.length > 1 ? (
-              <Sparkline data={occSpark} width={360} height={72} className="w-full" />
-            ) : (
-              <p className="text-sm text-muted-foreground">—</p>
-            )}
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Room revenue</p>
-            {revSpark.length > 1 ? (
-              <Sparkline data={revSpark} width={360} height={72} className="w-full" />
-            ) : (
-              <p className="text-sm text-muted-foreground">—</p>
-            )}
-          </div>
-        </div>
-      </SectionCard>
+        {bw.withLeadTime > 0 ? (
+          <LeadTimeChart data={leadTime} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No reservations in range carry a booking date, so lead time can&apos;t be computed.
+          </p>
+        )}
+      </ExportableCard>
     </div>
   );
 }

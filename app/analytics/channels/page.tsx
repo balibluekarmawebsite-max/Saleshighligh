@@ -1,6 +1,8 @@
 import { EmptyState } from "@/components/dashboard/empty-state";
+import { ExportableCard } from "@/components/dashboard/exportable-card";
 import { SectionCard } from "@/components/dashboard/section-card";
-import { MetricBars, type BarRow } from "@/components/analytics/metric-bars";
+import { RevenueMixChart } from "@/components/charts/revenue-mix-chart";
+import { RankedBarChart } from "@/components/analytics/charts/ranked-bar-chart";
 import { channelDetailMix, channelMix } from "@/lib/analytics/calculations";
 import {
   filterRangeLabel,
@@ -34,12 +36,8 @@ export default async function AnalyticsChannelsPage({
   const totalNights = channel.reduce((s, c) => s + c.roomNights, 0);
   const totalRevenue = channel.reduce((s, c) => s + c.revenue, 0);
 
-  const channelRows: BarRow[] = channel.map((c) => ({
-    label: c.label,
-    weight: c.roomNights,
-    valueLabel: `${(c.share * 100).toFixed(1)}%`,
-    caption: `${formatNumber(c.roomNights)} room-nights · ${formatIDRCompact(c.revenue)}`,
-  }));
+  const channelDonut = channel.map((c) => ({ label: c.label, value: c.roomNights }));
+  const sourceBars = detail.slice(0, 12).map((d) => ({ label: d.detail, value: d.roomNights }));
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -48,11 +46,15 @@ export default async function AnalyticsChannelsPage({
       </p>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Channel mix" description="Share of room-nights.">
-          <MetricBars rows={channelRows} />
-        </SectionCard>
+        <ExportableCard
+          title="Channel mix"
+          description="Share of room-nights."
+          fileName={`analytics-channel-mix-${filter.property}-${filter.year}`}
+        >
+          <RevenueMixChart data={channelDonut} valueFormat="number" />
+        </ExportableCard>
 
-        <SectionCard title="Channel detail" description="Room-nights, revenue and ADR by channel.">
+        <SectionCard title="Channel detail" description="Reservations, room-nights, revenue and ADR by channel.">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -60,7 +62,8 @@ export default async function AnalyticsChannelsPage({
                   <th className="py-2 pr-4 font-medium">Channel</th>
                   <th className="py-2 pr-4 text-right font-medium">Res.</th>
                   <th className="py-2 pr-4 text-right font-medium">Room-nights</th>
-                  <th className="py-2 text-right font-medium">Revenue</th>
+                  <th className="py-2 pr-4 text-right font-medium">Revenue</th>
+                  <th className="py-2 text-right font-medium">ADR</th>
                 </tr>
               </thead>
               <tbody>
@@ -69,14 +72,16 @@ export default async function AnalyticsChannelsPage({
                     <td className="py-2 pr-4 font-medium text-foreground">{c.label}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(c.arrivals)}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(c.roomNights)}</td>
-                    <td className="py-2 text-right tabular-nums">{formatIDRCompact(c.revenue)}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(c.revenue)}</td>
+                    <td className="py-2 text-right tabular-nums">{formatIDR(c.roomNights > 0 ? c.revenue / c.roomNights : null)}</td>
                   </tr>
                 ))}
                 <tr className="font-semibold text-foreground">
                   <td className="py-2 pr-4">Total</td>
                   <td className="py-2 pr-4" />
                   <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(totalNights)}</td>
-                  <td className="py-2 text-right tabular-nums">{formatIDRCompact(totalRevenue)}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(totalRevenue)}</td>
+                  <td className="py-2 text-right tabular-nums">{formatIDR(totalNights > 0 ? totalRevenue / totalNights : null)}</td>
                 </tr>
               </tbody>
             </table>
@@ -84,7 +89,15 @@ export default async function AnalyticsChannelsPage({
         </SectionCard>
       </div>
 
-      <SectionCard title="Top booking sources" description="Individual OTAs / agents by room-nights (top 15).">
+      <ExportableCard
+        title="Top booking sources"
+        description="Individual OTAs / agents by room-nights (top 12)."
+        fileName={`analytics-sources-${filter.property}-${filter.year}`}
+      >
+        <RankedBarChart data={sourceBars} valueFormat="number" labelWidth={150} />
+      </ExportableCard>
+
+      <SectionCard title="Source detail" description="Reservations, room-nights and ADR by booking source (top 15).">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
