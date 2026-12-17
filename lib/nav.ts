@@ -143,6 +143,7 @@ export const QR_NAV: DashNavItem[] = [
 
 export const ANALYTICS_NAV: DashNavItem[] = [
   { label: "Overview", href: "/analytics", icon: LayoutDashboard },
+  { label: "Compare Properties", href: "/analytics/compare", icon: Building2 },
   { label: "Markets & Geography", href: "/analytics/markets", icon: Globe2 },
   { label: "Channels & Segments", href: "/analytics/channels", icon: Share2 },
   { label: "Product & Stay", href: "/analytics/product", icon: BedDouble },
