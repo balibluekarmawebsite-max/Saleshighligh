@@ -13,6 +13,7 @@ interface Row {
   id: string;
   name: string | null;
   email: string | null;
+  whatsapp: string | null;
   role: Role;
   assignedProperties: string[];
   canManageQr: boolean;
@@ -84,6 +85,7 @@ export function UsersManager({
   // create form
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [waNumber, setWaNumber] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("VIEWER");
   const [assigned, setAssigned] = useState<Set<string>>(new Set());
@@ -117,6 +119,7 @@ export function UsersManager({
     const ok = await api("POST", {
       email,
       name,
+      whatsapp: waNumber,
       password,
       role,
       assignedProperties: [...assigned],
@@ -128,6 +131,7 @@ export function UsersManager({
     if (ok) {
       setEmail("");
       setName("");
+      setWaNumber("");
       setPassword("");
       setRole("VIEWER");
       setAssigned(new Set());
@@ -190,6 +194,12 @@ export function UsersManager({
             placeholder="Name (optional)"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="WhatsApp (optional, e.g. +6281234567890)"
+            value={waNumber}
+            onChange={(e) => setWaNumber(e.target.value)}
             className="rounded-md border border-border bg-background px-3 py-2 text-sm"
           />
           <input
@@ -288,6 +298,7 @@ function UserRow({
   onSave: (patch: {
     role: Role;
     assignedProperties: string[];
+    whatsapp: string | null;
     canManageQr: boolean;
     canAccessMarketingOs: boolean;
     canDeleteProjects: boolean;
@@ -300,6 +311,7 @@ function UserRow({
   const [assigned, setAssigned] = useState<Set<string>>(
     new Set(user.assignedProperties),
   );
+  const [wa, setWa] = useState<string>(user.whatsapp ?? "");
   const [qr, setQr] = useState<boolean>(user.canManageQr);
   const [mos, setMos] = useState<boolean>(user.canAccessMarketingOs);
   const [del, setDel] = useState<boolean>(user.canDeleteProjects);
@@ -314,6 +326,7 @@ function UserRow({
     qr !== user.canManageQr ||
     mos !== user.canAccessMarketingOs ||
     del !== user.canDeleteProjects ||
+    wa.trim() !== (user.whatsapp ?? "") ||
     !sameSet(assigned, user.assignedProperties) ||
     !sameSet(secs, user.marketingOsSections);
 
@@ -335,6 +348,13 @@ function UserRow({
       <td className="px-3 py-2">
         <p className="font-medium text-foreground">{user.name ?? user.email}</p>
         <p className="text-xs text-muted-foreground">{user.email}</p>
+        <input
+          type="tel"
+          value={wa}
+          onChange={(e) => setWa(e.target.value)}
+          placeholder="WhatsApp +62…"
+          className="mt-1 w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
+        />
       </td>
       <td className="px-3 py-2">
         <select
@@ -431,6 +451,7 @@ function UserRow({
               onSave({
                 role,
                 assignedProperties: [...assigned],
+                whatsapp: wa.trim() || null,
                 canManageQr: qr,
                 canAccessMarketingOs: mos,
                 canDeleteProjects: del,

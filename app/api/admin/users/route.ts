@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { requireRole } from "@/lib/auth-helpers";
 import { logAudit } from "@/lib/audit";
 import { MOS_SECTION_KEYS } from "@/lib/nav";
+import { normalizeE164 } from "@/lib/notify/whatsapp";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -12,12 +13,28 @@ export const dynamic = "force-dynamic";
 
 const ROLES: UserRole[] = ["ADMIN", "EDITOR", "VIEWER"];
 
+const WHATSAPP_ERROR =
+  "Enter the WhatsApp number in international format, e.g. +6281234567890.";
+
 /** Keep only valid, de-duplicated Marketing OS section keys. */
 function cleanSections(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return [
     ...new Set(v.map(String).filter((s) => MOS_SECTION_KEYS.includes(s))),
   ];
+}
+
+/**
+ * Parse a WhatsApp number from the request. A non-string or empty value clears
+ * it (null); a non-empty value must normalize to E.164 or the request is
+ * rejected. Returns { ok:false } on an invalid number.
+ */
+function parseWhatsApp(
+  v: unknown,
+): { ok: true; value: string | null } | { ok: false } {
+  if (typeof v !== "string" || !v.trim()) return { ok: true, value: null };
+  const n = normalizeE164(v);
+  return n ? { ok: true, value: n } : { ok: false };
 }
 
 /** GET — list users (ADMIN). */
@@ -30,6 +47,7 @@ export async function GET() {
       id: true,
       name: true,
       email: true,
+      whatsapp: true,
       role: true,
       assignedProperties: true,
       canManageQr: true,
@@ -51,6 +69,7 @@ export async function POST(req: NextRequest) {
     email?: string;
     name?: string;
     password?: string;
+    whatsapp?: string;
     role?: string;
     assignedProperties?: string[];
     canManageQr?: boolean;
@@ -82,6 +101,9 @@ export async function POST(req: NextRequest) {
       { status: 409 },
     );
 
+  const wa = parseWhatsApp(body.whatsapp);
+  if (!wa.ok) return Response.json({ error: WHATSAPP_ERROR }, { status: 400 });
+
   const passwordHash = await bcrypt.hash(password, 10);
   const canManageQr = body.canManageQr === true;
   const canAccessMarketingOs = body.canAccessMarketingOs === true;
@@ -93,6 +115,7 @@ export async function POST(req: NextRequest) {
     data: {
       email,
       name: body.name ?? null,
+      whatsapp: wa.value,
       passwordHash,
       role,
       assignedProperties,
@@ -110,6 +133,7 @@ export async function POST(req: NextRequest) {
     canAccessMarketingOs,
     canDeleteProjects,
     marketingOsSections,
+    whatsapp: Boolean(wa.value),
   });
   return Response.json({ ok: true, user });
 }
@@ -124,6 +148,7 @@ export async function PATCH(req: NextRequest) {
     role?: string;
     assignedProperties?: string[];
     password?: string;
+    whatsapp?: string;
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
     canDeleteProjects?: boolean;
@@ -136,6 +161,7 @@ export async function PATCH(req: NextRequest) {
     role?: UserRole;
     assignedProperties?: string[];
     passwordHash?: string;
+    whatsapp?: string | null;
     canManageQr?: boolean;
     canAccessMarketingOs?: boolean;
     canDeleteProjects?: boolean;
@@ -149,6 +175,11 @@ export async function PATCH(req: NextRequest) {
     );
   if (typeof body.password === "string" && body.password.length >= 8)
     data.passwordHash = await bcrypt.hash(body.password, 10);
+  if (body.whatsapp !== undefined) {
+    const wa = parseWhatsApp(body.whatsapp);
+    if (!wa.ok) return Response.json({ error: WHATSAPP_ERROR }, { status: 400 });
+    data.whatsapp = wa.value;
+  }
   if (typeof body.canManageQr === "boolean")
     data.canManageQr = body.canManageQr;
   if (typeof body.canAccessMarketingOs === "boolean")
@@ -166,6 +197,7 @@ export async function PATCH(req: NextRequest) {
     select: {
       id: true,
       email: true,
+      whatsapp: true,
       role: true,
       assignedProperties: true,
       canManageQr: true,

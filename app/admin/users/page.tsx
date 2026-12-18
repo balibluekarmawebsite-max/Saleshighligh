@@ -18,6 +18,7 @@ export default async function UsersAdminPage() {
         id: true,
         name: true,
         email: true,
+        whatsapp: true,
         role: true,
         assignedProperties: true,
         canManageQr: true,

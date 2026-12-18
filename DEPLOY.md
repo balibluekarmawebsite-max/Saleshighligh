@@ -787,6 +787,75 @@ included (`{"ok":true,"sent":true,"to":[…],"properties":3,…}`), or
 Each send is recorded in the **Activity log** (`/admin/activity`) as
 `daily_report_email`.
 
-> **WhatsApp** delivery (to a number) is planned as a follow-up — the same
-> scheduled job will post the summary to WhatsApp once the sending channel
-> (official Cloud API) is set up.
+> **WhatsApp** delivery of the daily summary is planned as a follow-up — the
+> same scheduled job will post it to WhatsApp once the Twilio channel from §13
+> is set up (that section wires Marketing OS project alerts through the same
+> sender).
+
+## 13. Marketing OS project alerts via WhatsApp (Twilio, optional)
+
+When someone creates a project in **Marketing OS → Projects**, the app can send
+a WhatsApp alert to the **assigned team + the project owner**. Like the email
+above it **no-ops until configured**, and each person is only messaged once
+their number is filled in under **Admin → Users**. Delivery goes through
+**Twilio's WhatsApp API** (the official WhatsApp Business Platform behind
+Twilio), which is why business-initiated alerts must use a Meta-approved
+**template**.
+
+> **Cost:** ~US$0.03 per recipient per project (Twilio's ~$0.005 fee + Meta's
+> Indonesia utility rate ~$0.025) — a few dollars a month at normal volume.
+> Confirm current rates in your Twilio console.
+
+### 13.1 Buy the number + connect a Twilio WhatsApp sender
+
+1. **Buy a dedicated number** (a cheap SIM or VoIP number that can receive one
+   OTP). Once it's the API sender it **cannot** also run in the normal WhatsApp
+   app, so use a number not already on WhatsApp.
+2. Create a free **Twilio** account (pay-as-you-go, no monthly minimum).
+3. In Twilio: **Messaging → Try it out → Send a WhatsApp message**, then follow
+   **Senders → WhatsApp senders → Create** to register your number. This links a
+   Meta **WhatsApp Business Account (WABA)** and runs a one-time **business
+   verification** with Meta (business name, website, etc.).
+4. Note your **Account SID** (`AC…`) and **Auth Token** from the Twilio console
+   dashboard.
+
+### 13.2 Create and submit the message template
+
+In Twilio **Content Template Builder** create a **Utility** template (e.g. name
+`new_project_assigned`), language English, with this body (5 variables):
+
+```
+📋 New project assigned — {{1}}
+Owner: {{2}} · Priority: {{3}} · Due: {{4}}
+Open the board: {{5}}
+```
+
+Submit it for approval. Once approved, copy its **Content SID** (`HX…`). The app
+fills the variables in this exact order: `{{1}}` project name, `{{2}}` owner,
+`{{3}}` priority, `{{4}}` due date, `{{5}}` link to the Project Database.
+
+### 13.3 Set the env + fill in numbers
+
+Add to the app's `.env` (the service's **WorkingDirectory**), then
+`sudo systemctl restart bk-dashboard`:
+
+```bash
+TWILIO_ACCOUNT_SID="AC..."
+TWILIO_AUTH_TOKEN="your-auth-token"
+TWILIO_WHATSAPP_FROM="+62..."              # the dedicated sender, E.164
+TWILIO_WHATSAPP_TEMPLATE_SID="HX..."       # the approved template's Content SID
+# WHATSAPP_DEFAULT_COUNTRY="62"            # optional; for local 0-numbers
+```
+
+Then open **Admin → Users** and set each person's **WhatsApp number** (E.164,
+e.g. `+6281234567890`; a local `0…` number is accepted and assumed Indonesian).
+Anyone without a number is simply skipped.
+
+### 13.4 Verify
+
+Create a test project in **Marketing OS → Projects** with yourself as owner (or
+an assignee) and your own number set under Admin → Users. The toast confirms
+`WhatsApp sent to 1`, and the send is recorded in the **Activity log**
+(`/admin/activity`) as `mos_project_whatsapp`. Until the four `TWILIO_*`
+variables are set, project creation works exactly as before and no WhatsApp is
+attempted.

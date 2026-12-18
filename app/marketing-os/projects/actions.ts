@@ -289,6 +289,19 @@ export async function createMarketingProjectAction(
     const r = await sendNewProjectEmail(created.id, draft.assigneeIds);
     message = r.message;
   }
+  // WhatsApp the assigned team + the owner (dormant until Twilio is configured).
+  // Best-effort: a notification failure must never block project creation.
+  try {
+    const { sendNewProjectWhatsApp } = await import(
+      "@/lib/marketing-os/project-whatsapp"
+    );
+    const w = await sendNewProjectWhatsApp(created.id, draft.assigneeIds, {
+      includeOwner: true,
+    });
+    if (w.sent > 0) message = [message, w.message].filter(Boolean).join(" ");
+  } catch {
+    // ignore — notifications are best-effort
+  }
   revalidatePath("/marketing-os/projects");
   return { ok: true, message };
 }
@@ -326,6 +339,18 @@ export async function updateMarketingProjectAction(
       await import("@/lib/marketing-os/project-notify");
     const r = await sendNewProjectEmail(input.id, added);
     message = r.message;
+    // WhatsApp the newly-added assignees too (dormant until Twilio is set).
+    try {
+      const { sendNewProjectWhatsApp } = await import(
+        "@/lib/marketing-os/project-whatsapp"
+      );
+      const w = await sendNewProjectWhatsApp(input.id, added, {
+        includeOwner: false,
+      });
+      if (w.sent > 0) message = [message, w.message].filter(Boolean).join(" ");
+    } catch {
+      // ignore — notifications are best-effort
+    }
   }
   revalidatePath("/marketing-os/projects");
   return { ok: true, message };
