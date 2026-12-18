@@ -14,6 +14,7 @@ import {
   SOCIAL_NARRATIVE_BLOCKS,
   isLockedStatus,
 } from "@/lib/weekly/editor-data";
+import { saveAnnualActuals } from "@/lib/weekly/annual-actual";
 import { saveAnnualBudget } from "@/lib/weekly/annual-budget";
 import { saveAnnualLastYear } from "@/lib/weekly/annual-lastyear";
 import { enqueueWeeklyScrapeJobs, isScrapeQueueConfigured } from "@/lib/weekly/jobs";
@@ -527,31 +528,28 @@ export async function saveMonthlyStats(
   const rows = parseRows(formData);
   if (!rows) return { ok: false, message: "Could not read the rows." };
 
-  // Section B now edits ACTUALS only (RN, occupancy, ARR, revenue) → the
-  // per-week stats. Budget and Last Year are FIXED annual references managed on
-  // the "Budget & Last Year" page (WeeklyBudget / WeeklyLastYear), so a weekly
-  // save never touches them and never resets them.
+  // Section B now edits ACTUALS only (RN, occupancy, ARR, revenue). These are a
+  // FIXED yearly reference (WeeklyActual, keyed by property + year), so one
+  // year's actuals show on every week of that year. Budget and Last Year are
+  // separate fixed annual references managed on the "Budget & Last Year" page
+  // (WeeklyBudget / WeeklyLastYear), so a weekly save never touches them.
   const statData = rows
     .map((r) => ({
-      reportWeekId: guard.id,
       month: Number(r.month),
       rnSold: int(r.rnSold),
       occActual: occFrac(r.occActual),
       arrActual: money(r.arrActual),
       revActual: money(r.revActual),
     }))
-    .filter(
-      (r) =>
-        Number.isInteger(r.month) && r.month >= 1 && r.month <= 12 &&
-        [r.rnSold, r.occActual, r.arrActual, r.revActual].some((v) => v != null),
-    );
+    .filter((r) => Number.isInteger(r.month) && r.month >= 1 && r.month <= 12);
 
-  await prisma.$transaction(async (tx) => {
-    await tx.weeklyMonthlyStat.deleteMany({ where: { reportWeekId: guard.id } });
-    if (statData.length) await tx.weeklyMonthlyStat.createMany({ data: statData });
+  // Replace-all for the year: the grid is the authoritative year editor, so a
+  // month blanked here is cleared (merge:false), whereas imports merge.
+  const saved = await saveAnnualActuals(guard.propertyId, guard.year, statData, undefined, {
+    merge: false,
   });
 
-  await logAudit("weekly_monthly_save", `${property} ${week}`, { rows: statData.length });
+  await logAudit("weekly_monthly_save", `${property} ${week}`, { rows: saved });
   revalidatePath(`/weekly/${property}/${week}/editor`);
   return { ok: true, message: "Saved." };
 }

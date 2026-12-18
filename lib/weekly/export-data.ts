@@ -1,6 +1,7 @@
 import { unstable_noStore as noStore } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
+import { getAnnualActuals } from "@/lib/weekly/annual-actual";
 import { getAnnualBudget } from "@/lib/weekly/annual-budget";
 import { getAnnualLastYear } from "@/lib/weekly/annual-lastyear";
 import {
@@ -192,7 +193,6 @@ export async function getWeeklyExportData(
     where: { property: { code: propertyCode }, endDate: new Date(`${week}T00:00:00.000Z`) },
     include: {
       overviewBlocks: true,
-      monthlyStats: { orderBy: { month: "asc" } },
       segmentProductions: { orderBy: { sortOrder: "asc" } },
       repeaterProductions: { orderBy: { sortOrder: "asc" } },
       stayedSegmentProductions: { orderBy: { sortOrder: "asc" } },
@@ -222,14 +222,15 @@ export async function getWeeklyExportData(
   });
 
   // ── Section B: monthly Actual / Budget / Last Year ──────────────────────────
-  // Budget and Last Year are both FIXED annual references (shared across every
-  // week of the year), read from WeeklyBudget / WeeklyLastYear; only the Actuals
-  // come from the per-week stats.
-  const [annualBudget, annualLastYear] = await Promise.all([
+  // Actuals, Budget and Last Year are ALL FIXED annual references now (shared
+  // across every week of the year): actuals from WeeklyActual, budget from
+  // WeeklyBudget, last year from WeeklyLastYear — none stored per week.
+  const [annualActuals, annualBudget, annualLastYear] = await Promise.all([
+    getAnnualActuals(report.propertyId, report.year),
     getAnnualBudget(report.propertyId, report.year),
     getAnnualLastYear(report.propertyId, report.year),
   ]);
-  const monthlyRows: WeeklyMonthlyRow[] = report.monthlyStats.map((m) => {
+  const monthlyRows: WeeklyMonthlyRow[] = [...annualActuals.values()].map((m) => {
     const b = annualBudget.get(m.month);
     const ly = annualLastYear.get(m.month);
     return {

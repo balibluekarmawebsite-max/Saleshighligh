@@ -75,6 +75,10 @@ Section B has three sets of numbers: **Actual**, **Budget**, **Last Year**.
 - **Last Year** is also entered by hand and never touched by the push.
 - So a Section B push only needs the **actual** figures per month. It merges
   them month by month; months you don't include are left as they were.
+- **Actuals are stored once per property + year** (like Budget and Last Year),
+  not per week — so **one pull fills Section B on _every_ week of that year**.
+  `week_ending` only tells the push which **year** the actuals belong to; it no
+  longer matters which specific week you target.
 
 Section C is a **full replace** of that week's market-segment rows (the whole
 segment table comes from the reservation export).
@@ -111,10 +115,12 @@ Rules:
     backfills the whole year in one pull. VHP shows actuals for months that have
     already closed and forecast for the rest.
   - The window is read entirely from the file, so **no extra date field is
-    needed** — the dashboard takes the start month from the export itself. Keep
-    `week_ending` pointed at the report week you want the grid to land in.
-- Only the **Actual** columns are written. **Budget** (a fixed yearly plan
-  entered by hand) and **Last Year** are never touched by the push.
+    needed** — the dashboard takes the start month from the export itself.
+    `week_ending` only selects the **year** the actuals are stored under; the
+    figures then show on every week of that year, so any valid week works.
+- Only the **Actual** columns are written, into the fixed per-year store so they
+  appear on every week of the year. **Budget** (a fixed yearly plan entered by
+  hand) and **Last Year** are never touched by the push.
 
 ### Section C — Reservation By Creation Date
 

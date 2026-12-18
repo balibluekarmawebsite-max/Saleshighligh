@@ -1,6 +1,7 @@
 import { unstable_noStore as noStore } from "next/cache";
 
 import { prisma } from "@/lib/prisma";
+import { getAnnualActuals, hasAnnualActuals } from "@/lib/weekly/annual-actual";
 import { getAnnualBudget } from "@/lib/weekly/annual-budget";
 import { getAnnualLastYear } from "@/lib/weekly/annual-lastyear";
 import { type WeeklyProgressItem } from "@/lib/weekly/dashboard-data";
@@ -121,7 +122,6 @@ export async function getWeeklyReportsList(
       overviewBlocks: { select: { body: true } },
       _count: {
         select: {
-          monthlyStats: true,
           segmentProductions: true,
           channelRns: true,
           socialMetrics: true,
@@ -132,11 +132,22 @@ export async function getWeeklyReportsList(
   });
 
   const now = new Date();
+  // Section B actuals are now a FIXED yearly reference (WeeklyActual), shared by
+  // every week of a year — so "Section B done" is per-year, not per-week.
+  const actualYears = new Set(
+    (
+      await prisma.weeklyActual.findMany({
+        where: { property: { code: propertyCode } },
+        select: { year: true },
+        distinct: ["year"],
+      })
+    ).map((a) => a.year),
+  );
   return reports.map((r) => {
     const overviewReady = r.overviewBlocks.some((b) => b.body && b.body.trim() !== "");
     const ready = [
       overviewReady,
-      r._count.monthlyStats > 0,
+      actualYears.has(r.year),
       r._count.segmentProductions > 0,
       r._count.channelRns > 0,
       r._count.socialMetrics > 0,
@@ -183,7 +194,7 @@ export async function getWeeklyEditorData(
       overviewBlocks: true,
       segmentProductions: { select: { id: true } },
       socialMetrics: { select: { thisWeek: true } },
-      _count: { select: { monthlyStats: true, channelRns: true, actionPlans: true } },
+      _count: { select: { channelRns: true, actionPlans: true } },
     },
   });
 
@@ -210,9 +221,10 @@ export async function getWeeklyEditorData(
     (b) => b.body !== null && b.body.trim() !== "",
   );
   const socialReady = report.socialMetrics.some((s) => s.thisWeek !== null);
+  const bDone = await hasAnnualActuals(report.propertyId, report.year);
   const progress: WeeklyProgressItem[] = [
     { key: "A", title: "Sales & Marketing Overview", done: overviewReady },
-    { key: "B", title: "YTD Actual / Budget / Last Year", done: report._count.monthlyStats > 0 },
+    { key: "B", title: "YTD Actual / Budget / Last Year", done: bDone },
     { key: "C", title: "Weekly Agent Production", done: report.segmentProductions.length > 0 },
     { key: "E/F", title: "Channel Inside (Room Nights)", done: report._count.channelRns > 0 },
     { key: "H", title: "Social Media Insight", done: socialReady },
@@ -375,7 +387,6 @@ export async function getWeeklyFullEditorData(
       property: { select: { name: true } },
       owner: { select: { name: true, email: true } },
       overviewBlocks: true,
-      monthlyStats: true,
       segmentProductions: { orderBy: { sortOrder: "asc" } },
       repeaterProductions: { orderBy: { sortOrder: "asc" } },
       stayedSegmentProductions: { orderBy: { sortOrder: "asc" } },
@@ -451,15 +462,16 @@ export async function getWeeklyFullEditorData(
   const pctFracStr = (f: number | null): string =>
     f == null ? "" : String(Math.round(f * 100 * 100) / 100);
 
-  // Section B — 12 months (always all 12 rows, filled where present). Actuals
-  // come from the per-week stats; Budget and Last Year are both FIXED annual
-  // references (shared across every week of the year), read from WeeklyBudget /
-  // WeeklyLastYear and edited only on the "Budget & Last Year" page.
-  const [annualBudget, annualLastYear] = await Promise.all([
+  // Section B — 12 months (always all 12 rows, filled where present). Actuals,
+  // Budget and Last Year are ALL FIXED annual references now (shared across
+  // every week of the year): actuals from WeeklyActual, budget from
+  // WeeklyBudget, last year from WeeklyLastYear. None are stored per week, so a
+  // single yearly pull or edit shows on every week of that year.
+  const [annualBudget, annualLastYear, byMonth] = await Promise.all([
     getAnnualBudget(report.propertyId, report.year),
     getAnnualLastYear(report.propertyId, report.year),
+    getAnnualActuals(report.propertyId, report.year),
   ]);
-  const byMonth = new Map(report.monthlyStats.map((m) => [m.month, m]));
   const monthly: SectionRow[] = MONTHS_FULL.map((label, i) => {
     const m = byMonth.get(i + 1);
     const b = annualBudget.get(i + 1);
@@ -562,7 +574,7 @@ export async function getWeeklyFullEditorData(
 
   const completion: Record<WeeklyEditorSectionKey, boolean> = {
     A: report.overviewBlocks.some((b) => b.body != null && b.body.trim() !== ""),
-    B: report.monthlyStats.length > 0,
+    B: byMonth.size > 0,
     C: report.segmentProductions.length > 0,
     D: report.rateCodeProductions.length > 0,
     EF: report.channelRns.length > 0,

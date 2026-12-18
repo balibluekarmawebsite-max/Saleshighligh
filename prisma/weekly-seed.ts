@@ -118,6 +118,17 @@ async function main() {
     })),
   });
 
+  // Section B ACTUALS are now a FIXED annual reference too (WeeklyActual,
+  // property + year), read by Section B / dashboard / export / trends. Unlike
+  // Budget / Last Year, occupancy here is a 0–1 fraction (no ×100).
+  await prisma.weeklyActual.deleteMany({ where: { propertyId: property.id, year: 2026 } });
+  await prisma.weeklyActual.createMany({
+    data: MONTHLY.map((m) => ({
+      propertyId: property.id, year: 2026, month: m.month,
+      rnSold: m.rnSold, occActual: m.occActual, arrActual: m.arrActual, revActual: m.revActual,
+    })),
+  });
+
   await prisma.weeklyChannelRn.createMany({
     data: CHANNELS.map((c, i) => ({
       reportWeekId: WEEK_ID,

@@ -19,6 +19,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
+import { saveAnnualActuals } from "@/lib/weekly/annual-actual";
 import { getAiImportSection } from "@/lib/weekly/import/ai-sections";
 import { syncOwnerChannelMixIntoReport } from "@/lib/weekly/owner-channel-mix-sync";
 
@@ -109,9 +110,15 @@ export async function applyImportRows(input: ApplyImportInput): Promise<number> 
   await prisma.$transaction(async (tx) => {
     switch (section.id) {
       case "monthly": {
-        // Section B push writes ACTUALS only, merged per month (upsert). Budget
-        // is the fixed annual WeeklyBudget and Last Year is entered by hand —
-        // neither is touched here, so a PMS push never overwrites them.
+        // Section B push writes ACTUALS only, into the FIXED annual WeeklyActual
+        // (keyed by property + year, NOT the per-week stat) so one pull fills
+        // every week of the year. Budget is the fixed WeeklyBudget and Last Year
+        // is entered by hand — neither is touched here. Year comes from the
+        // resolved input, falling back to the target report's year.
+        const year =
+          input.year ??
+          (await tx.weeklyReport.findUnique({ where: { id: rid }, select: { year: true } }))?.year;
+        if (year == null) { written = 0; break; }
         const data = rows
           .map((r) => ({
             month: Number(r.month),
@@ -126,14 +133,9 @@ export async function applyImportRows(input: ApplyImportInput): Promise<number> 
               [r.rnSold, r.occActual, r.arrActual, r.revActual].some((v) => v != null),
           );
         if (data.length === 0) { written = 0; break; }
-        for (const r of data) {
-          await tx.weeklyMonthlyStat.upsert({
-            where: { reportWeekId_month: { reportWeekId: rid, month: r.month } },
-            update: { rnSold: r.rnSold, occActual: r.occActual, arrActual: r.arrActual, revActual: r.revActual },
-            create: { reportWeekId: rid, month: r.month, rnSold: r.rnSold, occActual: r.occActual, arrActual: r.arrActual, revActual: r.revActual },
-          });
-        }
-        written = data.length;
+        // merge: never wipe months this push doesn't carry — a Section B pull
+        // can be a partial range (the scraped month through year-end).
+        written = await saveAnnualActuals(input.propertyId, year, data, tx, { merge: true });
         break;
       }
       case "segment": {

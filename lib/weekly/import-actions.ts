@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { canEditProperty, getCurrentUser } from "@/lib/auth-helpers";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
+import { saveAnnualActuals } from "@/lib/weekly/annual-actual";
 import { saveAnnualBudget, type AnnualBudgetInput } from "@/lib/weekly/annual-budget";
 import { saveAnnualLastYear, type AnnualLastYearInput } from "@/lib/weekly/annual-lastyear";
 import { isLockedStatus } from "@/lib/weekly/editor-data";
@@ -332,20 +333,24 @@ export async function applyWeeklyImport(formData: FormData): Promise<ApplyResult
     await prisma.$transaction(async (tx) => {
       switch (sectionId) {
         case "monthly": {
-          // Actuals → per-week stats; Budget & Last Year → the fixed annual
-          // references (shared across every week of the year).
-          await tx.weeklyMonthlyStat.deleteMany({ where: { reportWeekId: rid } });
-          const r = await tx.weeklyMonthlyStat.createMany({
-            data: parsed.rows.map((row) => ({
-              reportWeekId: rid,
+          // Actuals → the FIXED annual WeeklyActual (property + year), so they
+          // show on every week of the year; Budget & Last Year → their own fixed
+          // annual references. merge: an actuals sheet may carry only some
+          // months, so it must not wipe the rest of the year (blank a cell in
+          // the editor grid to clear a month).
+          written = await saveAnnualActuals(
+            report.propertyId,
+            report.year,
+            parsed.rows.map((row) => ({
               month: num(row.month) ?? 0,
               rnSold: num(row.rnSold),
               occActual: pct(row.occActual),
               arrActual: num(row.arrActual),
               revActual: num(row.revActual),
             })),
-          });
-          written = r.count;
+            tx,
+            { merge: true },
+          );
           // Only touch the FIXED Budget / Last Year tables when the file
           // actually carries those columns — an actuals-only import (the common
           // PMS case) must leave the year's fixed reference untouched, never

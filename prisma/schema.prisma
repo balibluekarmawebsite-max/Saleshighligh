@@ -148,6 +148,7 @@ model Property {
   weeklyReports        WeeklyReport[]
   weeklyBudgets        WeeklyBudget[]
   weeklyLastYears      WeeklyLastYear[]
+  weeklyActuals        WeeklyActual[]
   weeklyMarketSegments WeeklyMarketSegment[]
   weeklyRateCodes      WeeklyRateCode[]
   weeklyChannels       WeeklyChannel[]
@@ -1445,6 +1446,33 @@ model WeeklyLastYear {
 
   @@unique([propertyId, year, month])
   @@map("weekly_last_years")
+}
+
+/// Yearly ACTUALS for Section B (YTD Actual & Forecast) — one row per month per
+/// property, FIXED for the year like WeeklyBudget / WeeklyLastYear. Section B
+/// actuals used to live per-week in WeeklyMonthlyStat, which meant a yearly PMS
+/// pull only showed on the single week it targeted; storing them per (property,
+/// year) makes one pull fill every week of that year. Occupancy is a 0–1
+/// FRACTION (e.g. 0.7250) — matching the old WeeklyMonthlyStat column — NOT a
+/// percent, and every column is nullable so "no data" stays blank (never a
+/// misleading 0).
+model WeeklyActual {
+  id         String   @id @default(cuid())
+  propertyId String
+  year       Int
+  month      Int
+  rnSold     Int?
+  /// Occupancy as a 0–1 FRACTION (e.g. 0.7250), null when unset.
+  occActual  Decimal? @db.Decimal(7, 4)
+  arrActual  Decimal? @db.Decimal(14, 2)
+  revActual  Decimal? @db.Decimal(16, 2)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, year, month])
+  @@map("weekly_actuals")
 }
 
 /// Reference list of market segments (Section C). propertyId null = global.

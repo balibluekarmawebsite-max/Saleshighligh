@@ -2,6 +2,7 @@ import { unstable_noStore as noStore } from "next/cache";
 
 import { formatIDR, formatNumber } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { getAnnualActuals } from "@/lib/weekly/annual-actual";
 import { delta, growthPercent, headlineMonth, occPercent } from "@/lib/weekly/calculations";
 import { weekLabel } from "@/lib/weekly/week";
 
@@ -108,11 +109,6 @@ export interface WeeklyTrendsData {
   comparison: WeeklyComparisonRow[];
 }
 
-const STAT_SELECT = {
-  orderBy: { month: "asc" as const },
-  select: { month: true, rnSold: true, occActual: true, arrActual: true, revActual: true },
-};
-
 /** Build the Trends view model for a property + selected week, or null if the property is unknown. */
 export async function getWeeklyTrendsData(
   propertyCode: string,
@@ -121,20 +117,31 @@ export async function getWeeklyTrendsData(
   noStore();
   const property = await prisma.property.findUnique({
     where: { code: propertyCode },
-    select: { code: true, name: true },
+    select: { id: true, code: true, name: true },
   });
   if (!property) return null;
 
   // ── Per-week series for this property (oldest → newest) ─────────────────────
+  // Section B actuals are now a FIXED yearly reference (WeeklyActual), shared by
+  // every week of a year, so each week's headline figures come from its year's
+  // annual actuals. Fetch each distinct year once.
   const reports = await prisma.weeklyReport.findMany({
-    where: { property: { code: propertyCode } },
+    where: { propertyId: property.id },
     orderBy: { endDate: "asc" },
-    select: { endDate: true, label: true, monthlyStats: STAT_SELECT },
+    select: { endDate: true, label: true, year: true },
   });
+
+  const actualsByYear = new Map<number, HeadlineStat[]>();
+  await Promise.all(
+    [...new Set(reports.map((r) => r.year))].map(async (y) => {
+      const m = await getAnnualActuals(property.id, y);
+      actualsByYear.set(y, [...m.values()]);
+    }),
+  );
 
   const series: WeeklyTrendPoint[] = reports.map((r) => {
     const id = weekIdOf(r.endDate);
-    const f = headlineFigures(r.monthlyStats, r.endDate);
+    const f = headlineFigures(actualsByYear.get(r.year) ?? [], r.endDate);
     return {
       week: id,
       label: r.label ?? weekLabel(id),
@@ -194,20 +201,21 @@ export async function getWeeklyTrendsData(
   for (const p of allProps) {
     const exact = await prisma.weeklyReport.findFirst({
       where: { property: { code: p.code }, endDate: selectedDate },
-      select: { endDate: true, label: true, monthlyStats: STAT_SELECT },
+      select: { endDate: true, label: true, year: true, propertyId: true },
     });
     const report =
       exact ??
       (await prisma.weeklyReport.findFirst({
         where: { property: { code: p.code } },
         orderBy: { endDate: "desc" },
-        select: { endDate: true, label: true, monthlyStats: STAT_SELECT },
+        select: { endDate: true, label: true, year: true, propertyId: true },
       }));
     if (!report) {
       comparison.push({ code: p.code, name: p.name, weekLabel: null, occPct: null, adr: null, revenue: null, matchesSelectedWeek: false });
       continue;
     }
-    const f = headlineFigures(report.monthlyStats, report.endDate);
+    const m = await getAnnualActuals(report.propertyId, report.year);
+    const f = headlineFigures([...m.values()], report.endDate);
     comparison.push({
       code: p.code,
       name: p.name,

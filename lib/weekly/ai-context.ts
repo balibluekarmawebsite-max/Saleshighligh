@@ -11,6 +11,7 @@
  */
 
 import { formatIDRCompact, formatNumber } from "@/lib/format";
+import { getAnnualActuals } from "@/lib/weekly/annual-actual";
 import { getAnnualBudget } from "@/lib/weekly/annual-budget";
 import { getAnnualLastYear } from "@/lib/weekly/annual-lastyear";
 import {
@@ -79,7 +80,6 @@ export async function buildWeeklyContext(
   const report = await prisma.weeklyReport.findFirst({
     where: { property: { code: propertyCode }, endDate: new Date(`${week}T00:00:00.000Z`) },
     include: {
-      monthlyStats: { orderBy: { month: "asc" } },
       segmentProductions: { orderBy: { sortOrder: "asc" } },
       channelRns: { orderBy: { sortOrder: "asc" } },
       socialMetrics: { orderBy: { sortOrder: "asc" } },
@@ -100,25 +100,28 @@ export async function buildWeeklyContext(
     };
   }
 
+  // Actuals, Budget and Last Year are ALL FIXED annual references now
+  // (WeeklyActual / WeeklyBudget / WeeklyLastYear), shared across every week of
+  // the year — never stored per week.
+  const [annualActuals, annualBudget, annualLastYear] = await Promise.all([
+    getAnnualActuals(report.propertyId, report.year),
+    getAnnualBudget(report.propertyId, report.year),
+    getAnnualLastYear(report.propertyId, report.year),
+  ]);
+  const stats = [...annualActuals.values()];
+
   // Headline month = the week's end-date month if it has figures, else the
   // latest month that does (identical rule to the dashboard KPI row).
   const endMonth = report.endDate.getUTCMonth() + 1;
   const chosen = headlineMonth(
     endMonth,
-    report.monthlyStats.map((m) => ({
+    stats.map((m) => ({
       month: m.month,
       hasFigures: m.revActual !== null || m.occActual !== null,
     })),
   );
-  const head = chosen ? report.monthlyStats.find((m) => m.month === chosen) : undefined;
+  const head = chosen ? annualActuals.get(chosen) : undefined;
   const headlineMonthLabel = chosen ? (MONTHS_SHORT[chosen - 1] ?? null) : null;
-
-  // Budget and Last Year are FIXED annual references (shared across every week),
-  // read from WeeklyBudget / WeeklyLastYear — never from the per-week stat.
-  const [annualBudget, annualLastYear] = await Promise.all([
-    getAnnualBudget(report.propertyId, report.year),
-    getAnnualLastYear(report.propertyId, report.year),
-  ]);
   const headBudget = chosen ? annualBudget.get(chosen) : undefined;
   const headLy = chosen ? annualLastYear.get(chosen) : undefined;
 
@@ -153,7 +156,7 @@ export async function buildWeeklyContext(
     : null;
 
   // ── Year-to-date room revenue & blended ARR across all months with data ─────
-  const ytdSource = report.monthlyStats.map((m) => ({
+  const ytdSource = stats.map((m) => ({
     rnSold: m.rnSold,
     revActual: dec(m.revActual),
     revBudget: annualBudget.get(m.month)?.revenue ?? null,
@@ -161,7 +164,7 @@ export async function buildWeeklyContext(
   }));
   const t = monthlyTotals(ytdSource);
   const ytd =
-    report.monthlyStats.length > 0
+    stats.length > 0
       ? {
           roomNightsSold: num(t.rnSold),
           roomRevenue: {
