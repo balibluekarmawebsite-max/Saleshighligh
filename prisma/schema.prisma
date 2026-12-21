@@ -980,7 +980,11 @@ enum MarketingProjectStatus {
 model MarketingProject {
   id        String                   @id @default(cuid())
   name      String
+  /// Primary unit (first of `units`), kept in sync for grouping + back-compat.
   unit      String?
+  /// All units this project serves. A project can span several outlets. `unit`
+  /// above mirrors `units[0]` so legacy single-unit readers keep working.
+  units     String[]                 @default([])
   owner     String?
   priority  MarketingProjectPriority @default(MEDIUM)
   stage     String                   @default("Brief")

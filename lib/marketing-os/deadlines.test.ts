@@ -140,6 +140,66 @@ describe("buildDeadlineView", () => {
     expect(mine.owners).toEqual(["Agnes", "Dewi"]);
   });
 
+  it("facets and filters by assignee (match-any over the project's team)", () => {
+    const raw = [
+      proj({
+        key: "p1",
+        projectId: "p1",
+        due: "2026-12-09",
+        assignees: ["Agnes", "Made"],
+      }),
+      proj({
+        key: "p2",
+        projectId: "p2",
+        due: "2026-12-10",
+        assignees: ["Dewi"],
+      }),
+      proj({ key: "p3", projectId: "p3", due: "2026-12-11", assignees: [] }),
+    ];
+    const all = buildDeadlineView(raw, TODAY);
+    // distinct, sorted, drawn from every open item
+    expect(all.assignees).toEqual(["Agnes", "Dewi", "Made"]);
+
+    const made = buildDeadlineView(raw, TODAY, { assignee: "Made" });
+    expect(made.items.map((i) => i.projectId)).toEqual(["p1"]);
+    // the facet stays stable regardless of the active filter
+    expect(made.assignees).toEqual(["Agnes", "Dewi", "Made"]);
+  });
+
+  it("matches a multi-unit project on any of its units", () => {
+    const raw = [
+      proj({
+        key: "p1",
+        projectId: "p1",
+        due: "2026-12-09",
+        unit: "Botanist",
+        units: ["Botanist", "Flying Bamboo"],
+      }),
+      proj({
+        key: "p2",
+        projectId: "p2",
+        due: "2026-12-10",
+        unit: "Mudara Spa",
+        units: ["Mudara Spa"],
+      }),
+    ];
+    const all = buildDeadlineView(raw, TODAY);
+    // the facet lists every unit across all projects' units arrays
+    expect(all.units).toEqual(["Botanist", "Flying Bamboo", "Mudara Spa"]);
+
+    // filtering on a secondary unit still matches the multi-unit project
+    const fb = buildDeadlineView(raw, TODAY, { unit: "Flying Bamboo" });
+    expect(fb.items.map((i) => i.projectId)).toEqual(["p1"]);
+  });
+
+  it("falls back to the single `unit` for the units facet when units is unset", () => {
+    // Legacy rows (pre-migration) carry only `unit`; the facet still works.
+    const raw = [proj({ key: "p1", projectId: "p1", due: "2026-12-09" })];
+    const v = buildDeadlineView(raw, TODAY, { unit: "Blue Karma Seminyak" });
+    expect(v.units).toEqual(["Blue Karma Seminyak"]);
+    expect(v.items.map((i) => i.projectId)).toEqual(["p1"]);
+  });
+
   it("groupByBucket returns the four buckets in order", () => {
     const raw = [proj({ key: "p1", projectId: "p1", due: "2026-12-05" })];
     const v = buildDeadlineView(raw, TODAY);

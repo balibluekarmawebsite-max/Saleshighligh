@@ -175,4 +175,34 @@ describe("buildProjectTimelines", () => {
     });
     expect(timelines.map((t) => t.projectId)).toEqual(["p1"]);
   });
+
+  it("filters by assignee (match-any over the project's team)", () => {
+    const withTeam: ProjectTimelineRaw[] = [
+      { ...raw[0]!, assignees: ["Dewi", "Made"] },
+      { ...raw[1]!, assignees: ["Agnes"] },
+    ];
+    const { timelines } = buildProjectTimelines(withTeam, TODAY, {
+      assignee: "Made",
+    });
+    expect(timelines.map((t) => t.projectId)).toEqual(["p1"]);
+  });
+
+  it("matches a multi-unit project on any of its units, else falls back to unit", () => {
+    const multi: ProjectTimelineRaw[] = [
+      { ...raw[0]!, unit: "Botanist", units: ["Botanist", "Flying Bamboo"] },
+      raw[1]!, // only `unit` set — legacy fallback
+    ];
+    // a secondary unit still matches the multi-unit project
+    expect(
+      buildProjectTimelines(multi, TODAY, { unit: "Flying Bamboo" }).timelines.map(
+        (t) => t.projectId,
+      ),
+    ).toEqual(["p1"]);
+    // the single-unit project still matches via the `unit` fallback
+    expect(
+      buildProjectTimelines(multi, TODAY, {
+        unit: "Blue Karma Seminyak",
+      }).timelines.map((t) => t.projectId),
+    ).toEqual(["p2"]);
+  });
 });

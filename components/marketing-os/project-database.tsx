@@ -57,6 +57,7 @@ import {
   groupColumns,
   priorityMeta,
   progressColor,
+  projectUnitsLabel,
   statusMeta,
   type GroupField,
   type MarketingProjectPriority,
@@ -71,7 +72,7 @@ import { buildTimeline } from "@/lib/marketing-os/timelines";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "board" | "table" | "archived" | "recycle";
-type Editor = ({ id: string | null } & Omit<ProjectDraft, "due">) & {
+type Editor = ({ id: string | null } & Omit<ProjectDraft, "due" | "unit">) & {
   due: string;
 };
 
@@ -106,7 +107,7 @@ function emptyEditor(): Editor {
   return {
     id: null,
     name: "",
-    unit: null,
+    units: [],
     owner: null,
     priority: "MEDIUM",
     stage: "Brief",
@@ -262,7 +263,7 @@ export function ProjectDatabase() {
     setEditor({
       id: p.id,
       name: p.name,
-      unit: p.unit,
+      units: p.units,
       owner: p.owner,
       priority: p.priority,
       stage: p.stage,
@@ -283,7 +284,8 @@ export function ProjectDatabase() {
       try {
         const draft: ProjectDraft = {
           name: editor.name,
-          unit: editor.unit?.trim() || null,
+          unit: editor.units[0] ?? null,
+          units: editor.units,
           owner: editor.owner?.trim() || null,
           priority: editor.priority,
           stage: editor.stage,
@@ -325,7 +327,7 @@ export function ProjectDatabase() {
           : groupBy === "owner"
             ? { ...x, owner: colKey || null }
             : groupBy === "unit"
-              ? { ...x, unit: colKey || null }
+              ? { ...x, unit: colKey || null, units: colKey ? [colKey] : [] }
               : { ...x, [groupBy]: colKey },
       ),
     );
@@ -721,7 +723,8 @@ function LifecycleList({
                   )}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {[p.unit, p.owner].filter(Boolean).join(" · ") || "—"}
+                  {[projectUnitsLabel(p), p.owner].filter(Boolean).join(" · ") ||
+                    "—"}
                   {when
                     ? ` · ${kind === "archived" ? "archived" : "deleted"} ${when.slice(0, 10)}`
                     : ""}
@@ -906,7 +909,7 @@ function BoardCard({
           {priorityMeta(p.priority).label}
         </span>
         <span className="truncate text-[11px] text-muted-foreground">
-          {[p.unit, p.owner].filter(Boolean).join(" · ") || "—"}
+          {[projectUnitsLabel(p), p.owner].filter(Boolean).join(" · ") || "—"}
         </span>
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -985,7 +988,7 @@ function ProjectTable({
                   </button>
                 </td>
                 <td className="px-3 py-2.5 text-muted-foreground">
-                  {p.unit ?? "—"}
+                  {projectUnitsLabel(p) || "—"}
                 </td>
                 <td className="px-3 py-2.5 text-muted-foreground">
                   {p.owner ?? "—"}
@@ -1376,34 +1379,47 @@ function ProjectEditor({
               className={inputClass}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Owner">
-              <input
-                value={editor.owner ?? ""}
-                onChange={(e) => set({ owner: e.target.value })}
-                placeholder="Agnes"
-                className={inputClass}
-              />
-            </Field>
-            <Field label="Unit">
-              <select
-                value={editor.unit ?? ""}
-                onChange={(e) => set({ unit: e.target.value })}
-                className={inputClass}
-              >
-                <option value="">— Select unit —</option>
-                {editor.unit &&
-                  !(PROJECT_UNITS as readonly string[]).includes(
-                    editor.unit,
-                  ) && <option value={editor.unit}>{editor.unit}</option>}
-                {PROJECT_UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+          <Field label="Owner">
+            <input
+              value={editor.owner ?? ""}
+              onChange={(e) => set({ owner: e.target.value })}
+              placeholder="Agnes"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Units">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 rounded-md border border-glass-border p-2 sm:grid-cols-3">
+              {[
+                ...PROJECT_UNITS,
+                ...editor.units.filter(
+                  (u) => !(PROJECT_UNITS as readonly string[]).includes(u),
+                ),
+              ].map((u) => (
+                <label
+                  key={u}
+                  className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-accent/40"
+                >
+                  <input
+                    type="checkbox"
+                    checked={editor.units.includes(u)}
+                    onChange={(e) =>
+                      set({
+                        units: e.target.checked
+                          ? [...editor.units, u]
+                          : editor.units.filter((x) => x !== u),
+                      })
+                    }
+                    className="h-3.5 w-3.5 accent-brand-teal"
+                  />
+                  <span className="truncate text-foreground">{u}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Pick one or more — a project can serve several units. The first
+              ticked is the primary (used for grouping).
+            </p>
+          </Field>
           <Field label="Assigned team">
             {team.length === 0 ? (
               <p className="rounded-md border border-dashed border-glass-border px-3 py-2 text-xs text-muted-foreground">

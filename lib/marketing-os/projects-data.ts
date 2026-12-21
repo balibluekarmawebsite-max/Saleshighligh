@@ -28,6 +28,7 @@ function toRow(p: {
   id: string;
   name: string;
   unit: string | null;
+  units: string[];
   owner: string | null;
   priority: MarketingProjectRow["priority"];
   stage: string;
@@ -47,6 +48,7 @@ function toRow(p: {
     id: p.id,
     name: p.name,
     unit: p.unit,
+    units: p.units,
     owner: p.owner,
     priority: p.priority,
     stage: p.stage,

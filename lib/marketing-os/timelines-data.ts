@@ -9,6 +9,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { taskAssignees } from "@/lib/marketing-os/projects";
+import { listMarketingTeam } from "@/lib/marketing-os/projects-data";
 import type { ProjectTimelineRaw } from "@/lib/marketing-os/timelines";
 
 function ymd(d: Date | null): string | null {
@@ -31,23 +32,31 @@ function localYmd(d: Date): string {
 
 /** Active projects that have a checklist, each with its ordered steps. */
 export async function listProjectTimelines(): Promise<ProjectTimelineRaw[]> {
-  const projects = await prisma.marketingProject.findMany({
-    where: { deletedAt: null, archivedAt: null },
-    orderBy: [{ due: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-    include: {
-      tasks: {
-        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-        select: {
-          id: true,
-          title: true,
-          due: true,
-          done: true,
-          assignees: true,
-          assignee: true,
+  const [projects, team] = await Promise.all([
+    prisma.marketingProject.findMany({
+      where: { deletedAt: null, archivedAt: null },
+      orderBy: [{ due: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+      include: {
+        tasks: {
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          select: {
+            id: true,
+            title: true,
+            due: true,
+            done: true,
+            assignees: true,
+            assignee: true,
+          },
         },
       },
-    },
-  });
+    }),
+    listMarketingTeam(),
+  ]);
+
+  // Resolve a project's assignee USER ids to display names (unknown ids dropped).
+  const nameById = new Map(team.map((m) => [m.id, m.name]));
+  const assigneeNames = (ids: string[]): string[] =>
+    ids.map((id) => nameById.get(id)).filter((n): n is string => Boolean(n));
 
   return projects
     .filter((p) => p.tasks.length > 0)
@@ -56,6 +65,8 @@ export async function listProjectTimelines(): Promise<ProjectTimelineRaw[]> {
       name: p.name,
       owner: p.owner,
       unit: p.unit,
+      units: p.units,
+      assignees: assigneeNames(p.assigneeIds),
       priority: p.priority,
       status: p.status,
       createdAt: localYmd(p.createdAt),

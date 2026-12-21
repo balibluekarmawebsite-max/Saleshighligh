@@ -110,6 +110,7 @@ describe("normalizeProjectDraft", () => {
     ).toEqual({
       name: "NYE Gala",
       unit: "Hotels",
+      units: ["Hotels"],
       owner: "Agnes",
       priority: "HIGH",
       stage: "Design",
@@ -175,6 +176,7 @@ function row(
 ): MarketingProjectRow {
   return {
     unit: null,
+    units: [],
     owner: null,
     priority: "MEDIUM",
     stage: "Brief",

@@ -232,6 +232,7 @@ function dataFrom(draft: ProjectDraft) {
   return {
     name: draft.name,
     unit: draft.unit,
+    units: draft.units,
     owner: draft.owner,
     priority: draft.priority,
     stage: draft.stage,
@@ -371,6 +372,7 @@ export async function moveProjectAction(input: {
     stage?: string;
     owner?: string | null;
     unit?: string | null;
+    units?: string[];
   } = {};
   switch (input.field) {
     case "status":
@@ -385,9 +387,12 @@ export async function moveProjectAction(input: {
     case "owner":
       data.owner = input.value.trim() || null;
       break;
-    case "unit":
-      data.unit = input.value.trim() || null;
+    case "unit": {
+      const u = input.value.trim();
+      data.unit = u || null;
+      data.units = u ? [u] : [];
       break;
+    }
     default:
       return { ok: false, message: "Invalid field." };
   }

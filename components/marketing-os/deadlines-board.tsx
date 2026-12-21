@@ -86,6 +86,7 @@ export function DeadlinesBoard({
   const [filters, setFilters] = useState<DeadlineFilters>({
     owner: "ALL",
     unit: "ALL",
+    assignee: "ALL",
   });
   const [range, setRange] = useState<{ from: string; to: string }>({
     from: "",
@@ -104,16 +105,18 @@ export function DeadlinesBoard({
 
   // Note: the shared Owner dropdown is drawn from the deadline facet, which
   // includes task assignees (not just project owners), so it isn't applied here
-  // — this project-level section filters by the unambiguous Unit + its own date
-  // range only. Owner selection still governs the deadline buckets below.
+  // — this project-level section filters by the unambiguous Unit + Assigned-to
+  // (the project's assigned team) + its own date range. Owner selection still
+  // governs the deadline buckets below.
   const projectTimelines = useMemo(
     () =>
       buildProjectTimelines(timelines, today, {
         unit: filters.unit,
+        assignee: filters.assignee,
         from: range.from || null,
         to: range.to || null,
       }),
-    [timelines, today, filters.unit, range],
+    [timelines, today, filters.unit, filters.assignee, range],
   );
 
   function refresh() {
@@ -248,6 +251,13 @@ export function DeadlinesBoard({
           onChange={(unit) => setFilters((f) => ({ ...f, unit }))}
           options={["ALL", ...view.units]}
           allLabel="All units"
+        />
+        <Select
+          label="Assigned to"
+          value={filters.assignee}
+          onChange={(assignee) => setFilters((f) => ({ ...f, assignee }))}
+          options={["ALL", ...view.assignees]}
+          allLabel="Anyone"
         />
         <Select
           label="Group by"

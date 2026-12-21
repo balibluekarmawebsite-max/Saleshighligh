@@ -31,7 +31,11 @@ export interface RawDeadline {
   projectId: string;
   projectName: string;
   unit: string | null;
+  /** All units the project serves (match-any filtering); falls back to [unit]. */
+  units?: string[];
   owner: string | null;
+  /** The project's assigned-team member names (for the "Assigned to" filter). */
+  assignees?: string[];
   priority: MarketingProjectPriority;
   status: MarketingProjectStatus;
   /** YYYY-MM-DD, or null when the item has no due date. */
@@ -68,8 +72,10 @@ export interface WaitingItem {
 export interface DeadlineFilters {
   /** "ALL" or an exact owner name. */
   owner: string;
-  /** "ALL" or an exact unit name. */
+  /** "ALL" or an exact unit name (matches any of the project's units). */
   unit: string;
+  /** "ALL" or an exact assigned-team member name. */
+  assignee: string;
 }
 
 export interface DeadlineCounts {
@@ -90,9 +96,10 @@ export interface DeadlineView {
   buckets: DeadlineBucket[];
   waiting: WaitingItem[];
   counts: DeadlineCounts;
-  /** Distinct owners / units across all open items, for the filter dropdowns. */
+  /** Distinct owners / units / assignees across all open items, for the filter dropdowns. */
   owners: string[];
   units: string[];
+  assignees: string[];
 }
 
 export const BUCKET_LABEL: Record<DeadlineBucketKey, string> = {
@@ -109,7 +116,16 @@ export const BUCKET_ORDER: DeadlineBucketKey[] = [
   "later",
 ];
 
-const DEFAULT_FILTERS: DeadlineFilters = { owner: "ALL", unit: "ALL" };
+const DEFAULT_FILTERS: DeadlineFilters = {
+  owner: "ALL",
+  unit: "ALL",
+  assignee: "ALL",
+};
+
+/** The item's units (plural), falling back to the single `unit` for old rows. */
+function unitsOf(r: RawDeadline): string[] {
+  return r.units && r.units.length > 0 ? r.units : r.unit ? [r.unit] : [];
+}
 
 function utc(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
@@ -167,11 +183,13 @@ export function buildDeadlineView(
   // stable no matter which filter is active.
   const open = raw.filter((r) => !r.done && r.status !== "DONE");
   const owners = facet(open.map((r) => r.owner));
-  const units = facet(open.map((r) => r.unit));
+  const units = facet(open.flatMap((r) => unitsOf(r)));
+  const assignees = facet(open.flatMap((r) => r.assignees ?? []));
 
   const matches = (r: RawDeadline) =>
     (f.owner === "ALL" || r.owner === f.owner) &&
-    (f.unit === "ALL" || r.unit === f.unit);
+    (f.unit === "ALL" || unitsOf(r).includes(f.unit)) &&
+    (f.assignee === "ALL" || (r.assignees ?? []).includes(f.assignee));
 
   const items: DeadlineItem[] = open
     .filter((r): r is RawDeadline & { due: string } => !!r.due && matches(r))
@@ -216,5 +234,15 @@ export function buildDeadlineView(
     waiting: waiting.length,
   };
 
-  return { today, filters: f, items, buckets, waiting, counts, owners, units };
+  return {
+    today,
+    filters: f,
+    items,
+    buckets,
+    waiting,
+    counts,
+    owners,
+    units,
+    assignees,
+  };
 }

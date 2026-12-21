@@ -111,7 +111,10 @@ export function statusMeta(
 
 export interface ProjectDraft {
   name: string;
+  /** Primary unit = `units[0]` (kept in sync for grouping + legacy readers). */
   unit: string | null;
+  /** All units this project serves (0 or more). */
+  units: string[];
   owner: string | null;
   priority: MarketingProjectPriority;
   stage: string;
@@ -243,6 +246,39 @@ const str = (v: unknown): string | null => {
   return s || null;
 };
 
+/**
+ * Clean a list of units: trim, drop empties, de-duplicate case-insensitively
+ * (keeping the first spelling), order preserved. Accepts an array, or falls back
+ * to a single `unit` value for back-compat with older single-unit callers.
+ */
+export function cleanUnits(raw: unknown, fallback?: unknown): string[] {
+  const arr = Array.isArray(raw)
+    ? raw
+    : fallback != null && String(fallback).trim() !== ""
+      ? [fallback]
+      : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of arr) {
+    const clean = String(v ?? "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/** Comma-joined label of a project's units (falls back to the single `unit`). */
+export function projectUnitsLabel(p: {
+  units?: string[] | null;
+  unit?: string | null;
+}): string {
+  const u = p.units && p.units.length > 0 ? p.units : p.unit ? [p.unit] : [];
+  return u.join(", ");
+}
+
 export function resolvePriority(raw: string): MarketingProjectPriority {
   const n = norm(raw);
   if (n === "high" || n === "urgent" || n === "p1") return "HIGH";
@@ -279,6 +315,7 @@ export function clampProgress(v: unknown): number {
 export function normalizeProjectDraft(raw: {
   name?: unknown;
   unit?: unknown;
+  units?: unknown;
   owner?: unknown;
   priority?: unknown;
   stage?: unknown;
@@ -293,9 +330,12 @@ export function normalizeProjectDraft(raw: {
   if (!name) return null;
   const dueRaw = String(raw.due ?? "").trim();
   const due = dueRaw && isValidYmd(dueRaw) ? dueRaw : null;
+  // A project may serve several units; `unit` mirrors the first for grouping.
+  const units = cleanUnits(raw.units, raw.unit);
   return {
     name,
-    unit: str(raw.unit),
+    unit: units[0] ?? null,
+    units,
     owner: str(raw.owner),
     priority: resolvePriority(String(raw.priority ?? "")),
     stage: resolveStage(String(raw.stage ?? "")),
@@ -331,6 +371,7 @@ export function coerceProjectList(
     const draft = normalizeProjectDraft({
       name: o.name ?? o.project ?? o.title,
       unit: o.unit ?? o.property,
+      units: o.units ?? o.properties,
       owner: o.owner ?? o.assignee ?? o.lead,
       priority: o.priority,
       stage: o.stage ?? o.phase,

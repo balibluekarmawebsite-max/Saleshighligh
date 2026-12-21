@@ -109,6 +109,10 @@ export interface ProjectTimelineRaw {
   name: string;
   owner: string | null;
   unit: string | null;
+  /** All units the project serves (match-any filtering); falls back to [unit]. */
+  units?: string[];
+  /** The project's assigned-team member names (for the "Assigned to" filter). */
+  assignees?: string[];
   priority: MarketingProjectPriority;
   status: MarketingProjectStatus;
   /** YYYY-MM-DD the project was created. */
@@ -131,16 +135,24 @@ export interface DateRange {
 export interface TimelineFilters extends DateRange {
   /** "ALL" or an exact owner name. */
   owner: string;
-  /** "ALL" or an exact unit name. */
+  /** "ALL" or an exact unit name (matches any of the project's units). */
   unit: string;
+  /** "ALL" or an exact assigned-team member name. */
+  assignee: string;
 }
 
 const DEFAULT_FILTERS: TimelineFilters = {
   owner: "ALL",
   unit: "ALL",
+  assignee: "ALL",
   from: null,
   to: null,
 };
+
+/** The project's units (plural), falling back to the single `unit` for old rows. */
+function unitsOf(p: ProjectTimelineRaw): string[] {
+  return p.units && p.units.length > 0 ? p.units : p.unit ? [p.unit] : [];
+}
 
 function withinRange(date: string | null, range: DateRange): boolean {
   if (!date) return false;
@@ -183,7 +195,8 @@ export function buildProjectTimelines(
     .filter(
       (p) =>
         (f.owner === "ALL" || p.owner === f.owner) &&
-        (f.unit === "ALL" || p.unit === f.unit) &&
+        (f.unit === "ALL" || unitsOf(p).includes(f.unit)) &&
+        (f.assignee === "ALL" || (p.assignees ?? []).includes(f.assignee)) &&
         projectInDateRange(p, f),
     )
     .map((p) => ({ ...p, summary: buildTimeline(p.steps, today) }))
