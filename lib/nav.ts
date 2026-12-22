@@ -11,6 +11,7 @@ import {
   Flower2,
   FolderKanban,
   Globe2,
+  Handshake,
   Images,
   LayoutDashboard,
   LineChart,
@@ -61,7 +62,12 @@ export const PROJECTS: ProjectDef[] = [
     href: "/analytics",
     icon: PieChart,
   },
-  { key: "mos", label: "Marketing OS", href: "/marketing-os", icon: Rocket },
+  {
+    key: "mos",
+    label: "Marketing Project Board",
+    href: "/marketing-os",
+    icon: Rocket,
+  },
   { key: "qr", label: "QR Codes", href: "/qr", icon: QrCode },
 ];
 
@@ -158,6 +164,11 @@ export const MOS_NAV: DashNavItem[] = [
   { label: "Home", href: "/marketing-os", icon: LayoutDashboard },
   { label: "Calendar", href: "/marketing-os/calendar", icon: CalendarRange },
   { label: "Projects", href: "/marketing-os/projects", icon: FolderKanban },
+  {
+    label: "Partnership",
+    href: "/marketing-os/partnerships",
+    icon: Handshake,
+  },
   { label: "Deadlines", href: "/marketing-os/deadlines", icon: CalendarClock },
   { label: "Team Workload", href: "/marketing-os/workload", icon: Users },
   { label: "Budget", href: "/marketing-os/budget", icon: Wallet },
@@ -171,6 +182,7 @@ export const MOS_NAV: DashNavItem[] = [
 export const MOS_SECTIONS: { key: string; label: string }[] = [
   { key: "calendar", label: "Calendar" },
   { key: "projects", label: "Projects" },
+  { key: "partnerships", label: "Partnership" },
   { key: "deadlines", label: "Deadlines" },
   { key: "workload", label: "Team Workload" },
   { key: "budget", label: "Budget" },
@@ -314,5 +326,5 @@ export function mosSectionTitle(pathname: string): string {
   const sub = MOS_NAV.find(
     (i) => i.href !== "/marketing-os" && pathname.startsWith(`${i.href}/`),
   );
-  return sub?.label ?? "Marketing OS";
+  return sub?.label ?? "Marketing Project Board";
 }

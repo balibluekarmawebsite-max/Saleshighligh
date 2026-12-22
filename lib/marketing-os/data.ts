@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarRange,
   FolderKanban,
+  Handshake,
   Images,
   ListChecks,
   Users,
@@ -70,6 +71,15 @@ export const MOS_MODULES: MosModule[] = [
     blurb:
       "The master list — an 11-stage pipeline with owners, priority, status and progress.",
     source: "Project database (VPS DB)",
+  },
+  {
+    view: "partnerships",
+    label: "Partnership",
+    href: "/marketing-os/partnerships",
+    icon: Handshake,
+    blurb:
+      "Live partnerships — influencers, media, brands, vendors and venues — with agreements and validity.",
+    source: "Partnership register (VPS DB)",
   },
   {
     view: "deadlines",

@@ -35,7 +35,7 @@ export default async function DeadlinesPage() {
           href="/marketing-os"
           className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Marketing OS
+          <ArrowLeft className="h-3.5 w-3.5" /> Marketing Project Board
         </Link>
         <h2 className="mt-2 flex items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
           <span className="flex h-9 w-9 items-center justify-center rounded-md bg-brand-teal/10 text-brand-teal">

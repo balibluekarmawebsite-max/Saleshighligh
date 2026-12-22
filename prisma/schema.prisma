@@ -946,8 +946,11 @@ enum MarketingEventType {
 /// timeline. Entered by hand, by clicking a day, or bulk-imported with AI.
 model MarketingEvent {
   id        String             @id @default(cuid())
-  /// The day the event falls on (date only, no time).
+  /// The day the event falls on (date only, no time). For a multi-day event /
+  /// campaign period this is the START day; `endDate` holds the last day.
   date      DateTime           @db.Date
+  /// Optional last day of a multi-day event / campaign period. Null = single day.
+  endDate   DateTime?          @db.Date
   type      MarketingEventType @default(EVENT)
   title     String
   /// Optional business unit / property label (e.g. "Hotels", "Spa", "BKDS").
@@ -1077,6 +1080,87 @@ model ProjectTask {
 
   @@index([projectId])
   @@map("project_tasks")
+}
+
+/// Category of a partnership (shapes the Partnerships view's type filter + chip).
+enum PartnershipType {
+  INFLUENCER /// creators / KOLs (barter or paid)
+  MEDIA_PR /// media, press, publishing, PR
+  BRAND /// brand / local-business collaboration, co-marketing
+  VENDOR /// supplier / vendor
+  VENUE_EVENT /// venue, event, sponsorship
+  TRAVEL_TRADE /// travel agent, tour operator, corporate travel, OTA
+  COMMUNITY /// community, charity, government
+  OTHER
+}
+
+/// Lifecycle state of a partnership. The validity BADGE (Active / Expiring /
+/// Expired / Upcoming) is computed from validFrom/validUntil, separate from this.
+enum PartnershipStatus {
+  DRAFT
+  ACTIVE
+  ON_HOLD
+  ENDED
+}
+
+/// A partnership / collaboration Blue Karma has with an external partner — the
+/// relationship record (not the partner company master). Group-wide. Validity
+/// dates drive renewal alerts on the Partnerships page; the signed agreement and
+/// any supporting files live in PartnershipAttachment.
+model Partnership {
+  id          String            @id @default(cuid())
+  /// The partner (counterparty) name.
+  partnerName String
+  /// Short title for this partnership (e.g. "NYE Gala media partner").
+  title       String
+  type        PartnershipType   @default(OTHER)
+  status      PartnershipStatus @default(ACTIVE)
+  /// Units this partnership serves (multi; e.g. "Hotels", "BKDS", "Botanist").
+  units       String[]          @default([])
+  /// User ids of our team who manage it ("Partnership by"); resolved to names.
+  assigneeIds String[]          @default([])
+  /// Partner-side contact.
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  /// Partner website / social link.
+  link        String?
+  /// What we give / get, deliverables, terms summary.
+  description String?
+  /// Validity window of the partnership / agreement (date only, no time).
+  validFrom   DateTime?         @db.Date
+  validUntil  DateTime?         @db.Date
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  attachments PartnershipAttachment[]
+
+  @@index([status])
+  @@map("partnerships")
+}
+
+/// A file or link attached to a partnership. The signed agreement / MOU is flagged
+/// with isAgreement; everything else is a general supporting file. Reuses the
+/// ProjectAttachmentKind enum (FILE | LINK).
+model PartnershipAttachment {
+  id            String                @id @default(cuid())
+  partnershipId String
+  /// True = the signed agreement / MOU; false = a general supporting file / link.
+  isAgreement   Boolean               @default(false)
+  kind          ProjectAttachmentKind
+  /// Public URL (uploaded file) or the external link.
+  url           String
+  name          String
+  mime          String?
+  /// Storage key for an uploaded file, used to delete the object.
+  storageKey    String?
+  uploadedBy    String?
+  createdAt     DateTime              @default(now())
+
+  partnership Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
+
+  @@index([partnershipId])
+  @@map("partnership_attachments")
 }
 
 /// Marketing team roster + capacity for the Team Workload view. People are

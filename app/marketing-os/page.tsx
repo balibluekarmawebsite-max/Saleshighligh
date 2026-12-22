@@ -116,7 +116,7 @@ export default async function MarketingOsHome() {
       {/* Header */}
       <div>
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-          Marketing OS
+          Marketing Project Board
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           One screen for all Blue Karma marketing work — campaigns, projects,

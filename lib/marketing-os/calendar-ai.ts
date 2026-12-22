@@ -15,10 +15,11 @@ import { coerceEventList, type EventDraft } from "@/lib/marketing-os/calendar";
 const SYSTEM = `You read a marketing team's list of calendar events and return STRICT JSON — an array, nothing else. The input is the user's own plan (pasted text, a table, or a screenshot). Transcribe it; do not invent events or dates.
 
 Return ONLY a JSON array of objects (no prose, no code fences):
-[{"date":"YYYY-MM-DD","type":"content","title":"…","unit":"…"}]
+[{"date":"YYYY-MM-DD","endDate":"YYYY-MM-DD","type":"content","title":"…","unit":"…"}]
 
 Fields:
-- date: ISO "YYYY-MM-DD". If a row shows a day with no year, use the reference year given below. Day-first "5/12" means 5 December.
+- date: ISO "YYYY-MM-DD" (the START day). If a row shows a day with no year, use the reference year given below. Day-first "5/12" means 5 December.
+- endDate: optional ISO END day, ONLY for a multi-day event or a campaign that spans a range (e.g. "20–31 Dec", "5 to 8 December"). Omit it entirely for a single-day event.
 - type: one of content | campaign | event | influencer | holiday | deadline. Pick the closest; use "event" if unsure.
 - title: the short event name, as written.
 - unit: the business unit or property if shown (e.g. "Hotels", "Spa", "Restaurants", "BKDS"), else omit.

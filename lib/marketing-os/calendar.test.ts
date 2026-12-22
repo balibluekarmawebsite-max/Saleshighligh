@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   addMonth,
   coerceEventList,
+  eventCoversDay,
+  eventDayCount,
+  eventRangeLabel,
   monthCells,
   monthLabel,
   normalizeEventDraft,
@@ -64,6 +67,7 @@ describe("normalizeEventDraft", () => {
       }),
     ).toEqual({
       date: "2026-12-05",
+      endDate: null,
       type: "CAMPAIGN",
       title: "Launch",
       unit: null,
@@ -80,6 +84,7 @@ describe("normalizeEventDraft", () => {
       }),
     ).toEqual({
       date: "2026-12-05",
+      endDate: null,
       type: "EVENT",
       title: "x",
       unit: null,
@@ -132,6 +137,7 @@ describe("coerceEventList", () => {
     expect(out).toEqual([
       {
         date: "2026-12-01",
+        endDate: null,
         type: "CONTENT",
         title: "Reel",
         unit: null,
@@ -143,5 +149,64 @@ describe("coerceEventList", () => {
   it("returns [] for junk", () => {
     expect(coerceEventList(null, 2026)).toEqual([]);
     expect(coerceEventList("nope", 2026)).toEqual([]);
+  });
+
+  it("reads an end/until date, dropping it when not after the start", () => {
+    const out = coerceEventList(
+      [
+        {
+          date: "2026-12-05",
+          until: "2026-12-08",
+          title: "Promo week",
+          type: "campaign",
+        },
+        { date: "2026-12-10", end: "2026-12-10", title: "One day" },
+      ],
+      2026,
+    );
+    expect(out[0]).toMatchObject({ date: "2026-12-05", endDate: "2026-12-08" });
+    expect(out[1]!.endDate).toBeNull();
+  });
+});
+
+describe("multi-day events", () => {
+  it("keeps an end date only when it is after the start", () => {
+    const end = (endDate: string) =>
+      normalizeEventDraft({ title: "Camp", date: "2026-12-05", endDate })?.endDate;
+    expect(end("2026-12-08")).toBe("2026-12-08");
+    expect(end("2026-12-05")).toBeNull(); // same day → single-day
+    expect(end("2026-12-01")).toBeNull(); // earlier → single-day
+    expect(end("bad")).toBeNull(); // invalid → single-day
+  });
+
+  it("eventCoversDay spans the whole inclusive range", () => {
+    const ev = { date: "2026-12-05", endDate: "2026-12-08" };
+    expect(eventCoversDay(ev, "2026-12-04")).toBe(false);
+    expect(eventCoversDay(ev, "2026-12-05")).toBe(true);
+    expect(eventCoversDay(ev, "2026-12-07")).toBe(true);
+    expect(eventCoversDay(ev, "2026-12-08")).toBe(true);
+    expect(eventCoversDay(ev, "2026-12-09")).toBe(false);
+    const one = { date: "2026-12-05", endDate: null };
+    expect(eventCoversDay(one, "2026-12-05")).toBe(true);
+    expect(eventCoversDay(one, "2026-12-06")).toBe(false);
+  });
+
+  it("eventDayCount is inclusive (1 for a single day)", () => {
+    expect(eventDayCount({ date: "2026-12-05", endDate: null })).toBe(1);
+    expect(eventDayCount({ date: "2026-12-05", endDate: "2026-12-08" })).toBe(4);
+    expect(eventDayCount({ date: "2026-12-28", endDate: "2027-01-03" })).toBe(7);
+  });
+
+  it("eventRangeLabel reads naturally across same and other months/years", () => {
+    expect(eventRangeLabel({ date: "2026-12-05", endDate: null })).toBe("5 Dec");
+    expect(eventRangeLabel({ date: "2026-12-05", endDate: "2026-12-08" })).toBe(
+      "5–8 Dec",
+    );
+    expect(eventRangeLabel({ date: "2026-11-28", endDate: "2026-12-03" })).toBe(
+      "28 Nov – 3 Dec",
+    );
+    expect(eventRangeLabel({ date: "2026-12-28", endDate: "2027-01-03" })).toBe(
+      "28 Dec 2026 – 3 Jan 2027",
+    );
   });
 });

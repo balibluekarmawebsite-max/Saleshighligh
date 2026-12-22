@@ -20,6 +20,7 @@ export function ymdToDate(ymd: string): Date {
 function toRow(e: {
   id: string;
   date: Date;
+  endDate: Date | null;
   type: MarketingEventRow["type"];
   title: string;
   unit: string | null;
@@ -28,6 +29,7 @@ function toRow(e: {
   return {
     id: e.id,
     date: dateToYmd(e.date),
+    endDate: e.endDate ? dateToYmd(e.endDate) : null,
     type: e.type,
     title: e.title,
     unit: e.unit,
@@ -43,8 +45,14 @@ export async function listEventsInMonth(
   if (!y || !m) return [];
   const start = new Date(Date.UTC(y, m - 1, 1));
   const end = new Date(Date.UTC(y, m, 1));
+  // Overlap, not just "starts this month": include any event that starts before
+  // next month AND ends on/after this month's first day, so a multi-day event
+  // that began in an earlier month still appears on the days it covers here.
   const rows = await prisma.marketingEvent.findMany({
-    where: { date: { gte: start, lt: end } },
+    where: {
+      date: { lt: end },
+      OR: [{ endDate: { gte: start } }, { endDate: null, date: { gte: start } }],
+    },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
   return rows.map(toRow);

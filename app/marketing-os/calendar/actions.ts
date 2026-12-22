@@ -51,6 +51,7 @@ export async function createMarketingEventAction(
   await prisma.marketingEvent.create({
     data: {
       date: ymdToDate(draft.date),
+      endDate: draft.endDate ? ymdToDate(draft.endDate) : null,
       type: draft.type,
       title: draft.title,
       unit: draft.unit,
@@ -79,6 +80,7 @@ export async function updateMarketingEventAction(
       where: { id: input.id },
       data: {
         date: ymdToDate(draft.date),
+        endDate: draft.endDate ? ymdToDate(draft.endDate) : null,
         type: draft.type,
         title: draft.title,
         unit: draft.unit,
@@ -155,6 +157,7 @@ export async function bulkCreateMarketingEventsAction(
   await prisma.marketingEvent.createMany({
     data: clean.map((d) => ({
       date: ymdToDate(d.date),
+      endDate: d.endDate ? ymdToDate(d.endDate) : null,
       type: d.type,
       title: d.title,
       unit: d.unit,

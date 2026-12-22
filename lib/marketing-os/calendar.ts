@@ -61,7 +61,9 @@ export function typeMeta(t: MarketingEventType): EventTypeMeta {
 
 export interface MarketingEventRow {
   id: string;
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (start day)
+  /** Last day of a multi-day event / campaign period; null = single day. */
+  endDate: string | null; // YYYY-MM-DD
   type: MarketingEventType;
   title: string;
   unit: string | null;
@@ -69,7 +71,9 @@ export interface MarketingEventRow {
 }
 
 export interface EventDraft {
-  date: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD (start day)
+  /** Last day of a multi-day event / campaign period; null = single day. */
+  endDate: string | null; // YYYY-MM-DD
   type: MarketingEventType;
   title: string;
   unit: string | null;
@@ -172,11 +176,62 @@ export function dayLabel(ymd: string): string {
   return `${WEEKDAYS[dt.getUTCDay()]} · ${d} ${(MONTHS[mo! - 1] ?? "").slice(0, 3)}`;
 }
 
+/** Short "5 Dec" day label (no weekday). */
+export function shortDay(ymd: string): string {
+  const m = YMD_RE.exec(ymd);
+  if (!m) return ymd;
+  const [, , mo, d] = m.map(Number);
+  return `${d} ${(MONTHS[mo! - 1] ?? "").slice(0, 3)}`;
+}
+
+// ── Multi-day event helpers (a single-day event has endDate === null) ─────────
+
+type DatedEvent = { date: string; endDate: string | null };
+
+/** The effective last day of an event (its start when single-day). */
+export function eventEndDay(ev: DatedEvent): string {
+  return ev.endDate && ev.endDate > ev.date ? ev.endDate : ev.date;
+}
+
+/** Whether a (possibly multi-day) event covers a given "YYYY-MM-DD". */
+export function eventCoversDay(ev: DatedEvent, ymd: string): boolean {
+  return ymd >= ev.date && ymd <= eventEndDay(ev);
+}
+
+/** Inclusive day count of an event (1 for a single-day event). */
+export function eventDayCount(ev: DatedEvent): number {
+  const a = Date.parse(`${ev.date}T00:00:00Z`);
+  const b = Date.parse(`${eventEndDay(ev)}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return 1;
+  return Math.max(1, Math.round((b - a) / 86_400_000) + 1);
+}
+
+/** "5 Dec", "5–8 Dec" (same month) or "28 Dec – 3 Jan" for a date range. */
+export function eventRangeLabel(ev: DatedEvent): string {
+  const end = eventEndDay(ev);
+  if (end === ev.date) return shortDay(ev.date);
+  const s = YMD_RE.exec(ev.date);
+  const e = YMD_RE.exec(end);
+  if (!s || !e) return shortDay(ev.date);
+  const sY = Number(s[1]);
+  const sMo = Number(s[2]);
+  const sD = Number(s[3]);
+  const eY = Number(e[1]);
+  const eMo = Number(e[2]);
+  const eD = Number(e[3]);
+  const sMon = (MONTHS[sMo - 1] ?? "").slice(0, 3);
+  const eMon = (MONTHS[eMo - 1] ?? "").slice(0, 3);
+  if (sY === eY && sMo === eMo) return `${sD}–${eD} ${eMon}`;
+  if (sY === eY) return `${sD} ${sMon} – ${eD} ${eMon}`;
+  return `${sD} ${sMon} ${sY} – ${eD} ${eMon} ${eY}`;
+}
+
 // ── Normalisation + AI coercion ──────────────────────────────────────────────
 
 /** Validate + clean one event; returns null when unusable (no title / bad date). */
 export function normalizeEventDraft(raw: {
   date?: unknown;
+  endDate?: unknown;
   type?: unknown;
   title?: unknown;
   unit?: unknown;
@@ -185,6 +240,10 @@ export function normalizeEventDraft(raw: {
   const title = String(raw.title ?? "").trim();
   const date = String(raw.date ?? "").trim();
   if (!title || !isValidYmd(date)) return null;
+  // An end date is kept only when it's valid and AFTER the start; same-day or
+  // earlier collapses to a single-day event (endDate = null).
+  const endRaw = String(raw.endDate ?? "").trim();
+  const endDate = endRaw && isValidYmd(endRaw) && endRaw > date ? endRaw : null;
   const typeRaw = String(raw.type ?? "")
     .trim()
     .toUpperCase();
@@ -193,7 +252,7 @@ export function normalizeEventDraft(raw: {
     : "EVENT";
   const unit = String(raw.unit ?? "").trim() || null;
   const notes = String(raw.notes ?? "").trim() || null;
-  return { date, type, title, unit, notes };
+  return { date, endDate, type, title, unit, notes };
 }
 
 const TYPE_ALIASES: Record<string, MarketingEventType> = {
@@ -297,9 +356,12 @@ export function coerceEventList(
     const o = item as Record<string, unknown>;
     const date = parseLooseDate(String(o.date ?? o.day ?? ""), refYear);
     if (!date) continue;
+    const endRaw = o.endDate ?? o.end ?? o.until ?? o.to ?? o.endDay ?? null;
+    const endDate = endRaw ? parseLooseDate(String(endRaw), refYear) : null;
     const type = resolveEventType(String(o.type ?? o.category ?? ""));
     const draft = normalizeEventDraft({
       date,
+      endDate,
       type,
       title: o.title ?? o.name ?? o.event ?? "",
       unit: o.unit ?? o.property ?? "",

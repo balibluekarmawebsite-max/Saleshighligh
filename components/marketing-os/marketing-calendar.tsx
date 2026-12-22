@@ -31,6 +31,9 @@ import {
   WEEKDAYS,
   addMonth,
   dayLabel,
+  eventCoversDay,
+  eventDayCount,
+  eventRangeLabel,
   monthCells,
   monthLabel,
   thisMonth,
@@ -46,6 +49,7 @@ type ViewMode = "month" | "list" | "table";
 type Editor = {
   id: string | null;
   date: string;
+  endDate: string;
   type: MarketingEventType;
   title: string;
   unit: string;
@@ -96,6 +100,7 @@ export function MarketingCalendar({ initialMonth }: { initialMonth: string }) {
     setEditor({
       id: null,
       date,
+      endDate: "",
       type: DEFAULT_TYPE,
       title: "",
       unit: "",
@@ -107,6 +112,7 @@ export function MarketingCalendar({ initialMonth }: { initialMonth: string }) {
     setEditor({
       id: e.id,
       date: e.date,
+      endDate: e.endDate ?? "",
       type: e.type,
       title: e.title,
       unit: e.unit ?? "",
@@ -122,6 +128,7 @@ export function MarketingCalendar({ initialMonth }: { initialMonth: string }) {
       try {
         const payload = {
           date: editor.date,
+          endDate: editor.endDate || null,
           type: editor.type,
           title: editor.title,
           unit: editor.unit || null,
@@ -378,9 +385,11 @@ function MonthGrid({
   onAdd: (ymd: string) => void;
   onEdit: (e: MarketingEventRow) => void;
 }) {
-  const byDay = new Map<string, MarketingEventRow[]>();
-  for (const e of events)
-    (byDay.get(e.date) ?? byDay.set(e.date, []).get(e.date)!).push(e);
+  // Match events to each day by coverage so a multi-day event shows on every day
+  // it spans, not only its start. Sorted once for stable ordering within a day.
+  const sorted = [...events].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title),
+  );
 
   return (
     <div className="overflow-x-auto rounded-card border border-glass-border bg-glass-strong shadow-soft backdrop-blur">
@@ -397,7 +406,9 @@ function MonthGrid({
         </div>
         <div className="grid grid-cols-7">
           {cells.map((cell, i) => {
-            const evs = cell.ymd ? (byDay.get(cell.ymd) ?? []) : [];
+            const evs = cell.ymd
+              ? sorted.filter((e) => eventCoversDay(e, cell.ymd!))
+              : [];
             const isToday = cell.ymd === today;
             return (
               <div
@@ -428,7 +439,9 @@ function MonthGrid({
                         <button
                           key={e.id}
                           type="button"
-                          title={`${e.title}${e.unit ? ` · ${e.unit}` : ""}`}
+                          title={`${e.title}${
+                            e.endDate ? ` (${eventRangeLabel(e)})` : ""
+                          }${e.unit ? ` · ${e.unit}` : ""}`}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             onEdit(e);
@@ -436,6 +449,7 @@ function MonthGrid({
                           className={cn(
                             "block w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] font-medium leading-tight",
                             typeMeta(e.type).chip,
+                            e.endDate && "border-l-2 border-current",
                           )}
                         >
                           {e.title}
@@ -494,8 +508,8 @@ function ListView({
       <ul className="divide-glass-border/60 divide-y">
         {rows.map((e) => (
           <li key={e.id} className="flex items-center gap-3 p-2.5">
-            <span className="w-20 shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-              {dayLabel(e.date)}
+            <span className="w-24 shrink-0 whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground">
+              {e.endDate ? eventRangeLabel(e) : dayLabel(e.date)}
             </span>
             <Pill type={e.type} />
             <button
@@ -554,7 +568,7 @@ function TableView({
               className="border-glass-border/60 border-b last:border-0"
             >
               <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
-                {dayLabel(e.date)}
+                {e.endDate ? eventRangeLabel(e) : dayLabel(e.date)}
               </td>
               <td className="px-3 py-2">
                 <Pill type={e.type} />
@@ -649,30 +663,64 @@ function EventEditor({
         </div>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Date">
+            <Field label="Start date">
               <input
                 type="date"
                 value={editor.date}
-                onChange={(e) => set({ date: e.target.value })}
+                onChange={(e) =>
+                  set({
+                    date: e.target.value,
+                    // Keep the end on/after the new start.
+                    endDate:
+                      editor.endDate && editor.endDate < e.target.value
+                        ? ""
+                        : editor.endDate,
+                  })
+                }
                 className={inputClass}
               />
             </Field>
-            <Field label="Type">
-              <select
-                value={editor.type}
-                onChange={(e) =>
-                  set({ type: e.target.value as MarketingEventType })
-                }
+            <Field label="End date (optional)">
+              <input
+                type="date"
+                value={editor.endDate}
+                min={editor.date || undefined}
+                onChange={(e) => set({ endDate: e.target.value })}
                 className={inputClass}
-              >
-                {MARKETING_EVENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {typeMeta(t).label}
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
           </div>
+          {editor.endDate && editor.endDate > editor.date ? (
+            <p className="-mt-1 text-[11px] text-muted-foreground">
+              Spans{" "}
+              {eventRangeLabel({
+                date: editor.date,
+                endDate: editor.endDate,
+              })}{" "}
+              ·{" "}
+              {eventDayCount({ date: editor.date, endDate: editor.endDate })}{" "}
+              days
+            </p>
+          ) : (
+            <p className="-mt-1 text-[11px] text-muted-foreground">
+              Leave the end date blank for a single-day event.
+            </p>
+          )}
+          <Field label="Type">
+            <select
+              value={editor.type}
+              onChange={(e) =>
+                set({ type: e.target.value as MarketingEventType })
+              }
+              className={inputClass}
+            >
+              {MARKETING_EVENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {typeMeta(t).label}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Title">
             <input
               value={editor.title}
@@ -819,7 +867,7 @@ function ImportPanel({
                     className="border-b border-border/60 last:border-0"
                   >
                     <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-muted-foreground">
-                      {dayLabel(e.date)}
+                      {e.endDate ? eventRangeLabel(e) : dayLabel(e.date)}
                     </td>
                     <td className="px-2 py-1.5">
                       <Pill type={e.type} />
