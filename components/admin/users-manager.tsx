@@ -156,7 +156,7 @@ export function UsersManager({
               </th>
               <th className="px-3 py-2 text-left">QR access</th>
               <th className="px-3 py-2 text-left">
-                Marketing OS &amp; sections
+                Marketing Project Board &amp; sections
               </th>
               <th className="px-3 py-2" />
             </tr>
@@ -250,7 +250,7 @@ export function UsersManager({
               checked={canMos}
               onChange={() => setCanMos((v) => !v)}
             />
-            Grant Marketing OS access
+            Grant Marketing Project Board access
           </label>
           <label className="flex items-center gap-1.5 text-sm">
             <input
@@ -264,7 +264,7 @@ export function UsersManager({
         {canMos && role !== "ADMIN" && (
           <div className="mt-2">
             <p className="text-xs font-medium text-muted-foreground">
-              Marketing OS sections this user can open:
+              Marketing Project Board sections this user can open:
             </p>
             <SectionPicker
               sections={sections}
@@ -415,7 +415,7 @@ function UserRow({
           {role === "ADMIN" ? (
             <span className="text-muted-foreground">always (all sections)</span>
           ) : (
-            "Allow Marketing OS"
+            "Allow Marketing Project Board"
           )}
         </label>
         {mosOn && role !== "ADMIN" && (

@@ -757,8 +757,8 @@ function PartnershipEditor({
           <Field label="Partnership by (our team)">
             {team.length === 0 ? (
               <p className="rounded-md border border-dashed border-glass-border px-3 py-2 text-xs text-muted-foreground">
-                No Marketing OS users yet. Add people under Admin → Users (give
-                them Marketing OS access) and they&apos;ll appear here.
+                No team members yet. Add people under Admin → Users (give them
+                Marketing Project Board access) and they&apos;ll appear here.
               </p>
             ) : (
               <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-glass-border p-2">

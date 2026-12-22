@@ -1145,7 +1145,7 @@ function PeoplePicker({
             </div>
           ) : (
             <p className="px-1 text-[11px] text-muted-foreground">
-              No Marketing OS team yet — type a name below.
+              No team members yet — type a name below.
             </p>
           )}
           <div className="mt-1.5 flex items-center gap-1 border-t border-border pt-1.5">
@@ -1423,8 +1423,8 @@ function ProjectEditor({
           <Field label="Assigned team">
             {team.length === 0 ? (
               <p className="rounded-md border border-dashed border-glass-border px-3 py-2 text-xs text-muted-foreground">
-                No Marketing OS users yet. Add people under Admin → Users (give
-                them Marketing OS access) and they&apos;ll appear here to
+                No team members yet. Add people under Admin → Users (give them
+                Marketing Project Board access) and they&apos;ll appear here to
                 assign.
               </p>
             ) : (
