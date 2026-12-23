@@ -9,7 +9,7 @@ import {
   parseAnalyticsFilter,
   propertyLabel,
 } from "@/lib/analytics/data";
-import { formatIDR, formatIDRCompact, formatNumber, formatRatioPct, formatVariancePercent } from "@/lib/format";
+import { formatIDR, formatNumber, formatRatioPct, formatVariancePercent } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -162,7 +162,7 @@ export default async function AnalyticsPatternsPage({
                   </td>
                   <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(w.roomNights)}</td>
                   <td className="py-2 pr-4 text-right tabular-nums">{formatRatioPct(w.occupancy)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(w.revenue)}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDR(w.revenue)}</td>
                   <td className="py-2 text-right tabular-nums">{formatIDR(w.adr)}</td>
                 </tr>
               ))}

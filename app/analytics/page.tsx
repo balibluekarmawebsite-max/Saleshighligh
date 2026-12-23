@@ -13,6 +13,7 @@ import {
   performance,
 } from "@/lib/analytics/calculations";
 import {
+  compareCaption,
   filterRangeLabel,
   loadForFilter,
   parseAnalyticsFilter,
@@ -20,7 +21,6 @@ import {
 } from "@/lib/analytics/data";
 import {
   formatIDR,
-  formatIDRCompact,
   formatNumber,
   formatRatioPct,
   variancePercent,
@@ -55,8 +55,12 @@ export default async function AnalyticsOverviewPage({
   const occPts =
     perf.occupancy != null && prev?.occupancy != null ? (perf.occupancy - prev.occupancy) * 100 : null;
 
+  // Monthly trend spans the calendar year(s) the selected period falls in, so a
+  // single month or custom range still shows its months in context. `range.end`
+  // is exclusive, so read the year from the last day actually inside the range.
+  const lastDay = new Date(range.end.getTime() - 86_400_000);
   const fromY = range.start.getUTCFullYear();
-  const toY = range.end.getUTCFullYear() - 1;
+  const toY = lastDay.getUTCFullYear();
   const series = monthlySeries(records, fromY, toY, prop);
   const occSpark = series.map((s) => (s.occupancy ?? 0) * 100);
   const revSpark = series.map((s) => s.roomRevenue);
@@ -79,7 +83,7 @@ export default async function AnalyticsOverviewPage({
     <div className="mx-auto max-w-6xl space-y-6">
       <p className="text-sm text-muted-foreground">
         {propertyLabel(filter.property)} · {filterRangeLabel(filter)} · {formatNumber(perf.arrivals)} reservations
-        {prev ? " · deltas are year-on-year" : ""}
+        {prev ? ` · deltas ${compareCaption(filter)}` : ""}
       </p>
 
       {/* KPI row */}
@@ -87,7 +91,7 @@ export default async function AnalyticsOverviewPage({
         <KpiCard label="Occupancy" value={formatRatioPct(perf.occupancy)} deltaPct={occPts} deltaUnit="pts" spark={occSpark} />
         <KpiCard label="ADR" value={formatIDR(perf.adr)} deltaPct={variancePercent(perf.adr, prev?.adr)} />
         <KpiCard label="RevPAR" value={formatIDR(perf.revpar)} deltaPct={variancePercent(perf.revpar, prev?.revpar)} />
-        <KpiCard label="Room Revenue" value={formatIDRCompact(perf.roomRevenue)} deltaPct={variancePercent(perf.roomRevenue, prev?.roomRevenue)} spark={revSpark} />
+        <KpiCard label="Room Revenue" value={formatIDR(perf.roomRevenue)} deltaPct={variancePercent(perf.roomRevenue, prev?.roomRevenue)} spark={revSpark} />
         <KpiCard label="Arrivals" value={formatNumber(perf.arrivals)} deltaPct={variancePercent(perf.arrivals, prev?.arrivals)} />
         <KpiCard label="Room-nights sold" value={formatNumber(perf.roomNights)} deltaPct={variancePercent(perf.roomNights, prev?.roomNights)} />
       </div>

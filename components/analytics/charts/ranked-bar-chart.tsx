@@ -11,7 +11,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/format";
+import { formatIDR, formatNumber } from "@/lib/format";
 
 export interface RankedDatum {
   label: string;
@@ -64,7 +64,7 @@ export function RankedBarChart({
   barSize?: number;
 }) {
   const height = Math.max(160, data.length * (barSize + 12) + 24);
-  const axisFmt = valueFormat === "idr" ? (v: number) => formatIDRCompact(v) : valueFormat === "pct" ? (v: number) => `${v}%` : (v: number) => formatNumber(v);
+  const axisFmt = valueFormat === "idr" ? (v: number) => formatIDR(v) : valueFormat === "pct" ? (v: number) => `${v}%` : (v: number) => formatNumber(v);
   return (
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -73,9 +73,10 @@ export function RankedBarChart({
           <XAxis
             type="number"
             tickFormatter={(v: number) => axisFmt(v)}
-            tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
             tickLine={false}
             axisLine={false}
+            minTickGap={24}
           />
           <YAxis
             type="category"

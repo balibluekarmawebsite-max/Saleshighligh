@@ -24,8 +24,9 @@ export default async function AnalyticsComparePage({
 }) {
   const filter = parseAnalyticsFilter(searchParams);
   // Comparison is inherently cross-property: always load all three, but respect
-  // the selected year. The property switcher only drives which column is highlighted.
-  const { records, range } = await loadForFilter({ property: "GROUP", year: filter.year });
+  // the selected period (year / month / custom range). The property switcher
+  // only drives which column is highlighted.
+  const { records, range } = await loadForFilter({ ...filter, property: "GROUP" });
 
   if (records.length === 0) {
     return (

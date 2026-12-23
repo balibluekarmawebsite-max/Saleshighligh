@@ -10,7 +10,7 @@ import {
   parseAnalyticsFilter,
   propertyLabel,
 } from "@/lib/analytics/data";
-import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/format";
+import { formatIDR, formatNumber } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +72,7 @@ export default async function AnalyticsChannelsPage({
                     <td className="py-2 pr-4 font-medium text-foreground">{c.label}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(c.arrivals)}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(c.roomNights)}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(c.revenue)}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{formatIDR(c.revenue)}</td>
                     <td className="py-2 text-right tabular-nums">{formatIDR(c.roomNights > 0 ? c.revenue / c.roomNights : null)}</td>
                   </tr>
                 ))}
@@ -80,7 +80,7 @@ export default async function AnalyticsChannelsPage({
                   <td className="py-2 pr-4">Total</td>
                   <td className="py-2 pr-4" />
                   <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(totalNights)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(totalRevenue)}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDR(totalRevenue)}</td>
                   <td className="py-2 text-right tabular-nums">{formatIDR(totalNights > 0 ? totalRevenue / totalNights : null)}</td>
                 </tr>
               </tbody>

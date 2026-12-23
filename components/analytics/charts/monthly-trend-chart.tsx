@@ -13,7 +13,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { formatIDR, formatIDRCompact } from "@/lib/format";
+import { formatIDR } from "@/lib/format";
 
 export interface MonthlyTrendDatum {
   label: string;
@@ -72,11 +72,11 @@ export function MonthlyTrendChart({ data }: { data: MonthlyTrendDatum[] }) {
           />
           <YAxis
             yAxisId="rev"
-            tickFormatter={(v: number) => formatIDRCompact(v)}
-            tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+            tickFormatter={(v: number) => formatIDR(v)}
+            tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
             tickLine={false}
             axisLine={false}
-            width={72}
+            width={120}
           />
           <YAxis
             yAxisId="occ"

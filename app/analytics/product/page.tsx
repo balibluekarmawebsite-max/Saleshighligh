@@ -12,12 +12,13 @@ import {
 } from "@/lib/analytics/calculations";
 import { UNMAPPED_ROOM_CODE } from "@/lib/analytics/constants";
 import {
+  compareCaption,
   filterRangeLabel,
   loadForFilter,
   parseAnalyticsFilter,
   propertyLabel,
 } from "@/lib/analytics/data";
-import { formatIDR, formatIDRCompact, formatNumber } from "@/lib/format";
+import { formatIDR, formatNumber } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +102,7 @@ export default async function AnalyticsProductPage({
                   </td>
                   <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.arrivals)}</td>
                   <td className="py-2 pr-4 text-right tabular-nums">{formatNumber(r.roomNights)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDRCompact(r.revenue)}</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">{formatIDR(r.revenue)}</td>
                   <td className="py-2 text-right tabular-nums">{formatIDR(r.adr)}</td>
                 </tr>
               ))}
@@ -118,7 +119,7 @@ export default async function AnalyticsProductPage({
       <div className="grid gap-6 lg:grid-cols-2">
         <ExportableCard
           title="Length of stay"
-          description={prevLos ? "Room-nights by nights bucket, this year vs last." : "Room-nights by nights bucket."}
+          description={prevLos ? `Room-nights by nights bucket, current ${compareCaption(filter)}.` : "Room-nights by nights bucket."}
           fileName={`analytics-los-${filter.property}-${filter.year}`}
         >
           <LosChart data={losData} />

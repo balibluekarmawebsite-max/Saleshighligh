@@ -10,8 +10,10 @@ import {
   monthRange,
   nationalityMix,
   performance,
+  precedingRange,
   rangeDays,
   roomNightsByWeekday,
+  shiftRangeByYears,
   yearRange,
 } from "./calculations";
 import type { ArrivalRecord } from "./types";
@@ -49,6 +51,38 @@ describe("range helpers", () => {
     expect(rangeDays(monthRange(2024, 2))).toBe(29); // leap
     expect(rangeDays(yearRange(2024))).toBe(366);
     expect(rangeDays(yearRange(2025))).toBe(365);
+  });
+
+  it("shiftRangeByYears shifts a year range back one year", () => {
+    const prev = shiftRangeByYears(yearRange(2026), -1);
+    expect(prev).toEqual(yearRange(2025));
+  });
+
+  it("shiftRangeByYears shifts a month range to the same month last year", () => {
+    const prev = shiftRangeByYears(monthRange(2026, 6), -1);
+    expect(prev).toEqual(monthRange(2025, 6));
+  });
+
+  it("shiftRangeByYears preserves a custom span's day boundaries", () => {
+    const range = {
+      start: new Date("2026-06-15T00:00:00.000Z"),
+      end: new Date("2026-06-20T00:00:00.000Z"),
+    };
+    expect(shiftRangeByYears(range, -1)).toEqual({
+      start: new Date("2025-06-15T00:00:00.000Z"),
+      end: new Date("2025-06-20T00:00:00.000Z"),
+    });
+  });
+
+  it("precedingRange returns the equal-length span immediately before", () => {
+    const range = {
+      start: new Date("2026-06-15T00:00:00.000Z"),
+      end: new Date("2026-06-20T00:00:00.000Z"), // 5 days
+    };
+    expect(precedingRange(range)).toEqual({
+      start: new Date("2026-06-10T00:00:00.000Z"),
+      end: new Date("2026-06-15T00:00:00.000Z"),
+    });
   });
 });
 

@@ -46,6 +46,26 @@ export function yearRange(year: number): DateRange {
   return { start: new Date(Date.UTC(year, 0, 1)), end: new Date(Date.UTC(year + 1, 0, 1)) };
 }
 
+/**
+ * Shift both endpoints of a range by whole calendar years (delta may be
+ * negative). Used to build the "same period, prior year" comparison range for
+ * any period shape — a year, a month, or a custom span all shift uniformly.
+ */
+export function shiftRangeByYears(range: DateRange, delta: number): DateRange {
+  const shift = (d: Date) =>
+    new Date(Date.UTC(d.getUTCFullYear() + delta, d.getUTCMonth(), d.getUTCDate()));
+  return { start: shift(range.start), end: shift(range.end) };
+}
+
+/**
+ * The equal-length range immediately before `range`: [start − len, start).
+ * Used for the "previous period" comparison of a custom date span.
+ */
+export function precedingRange(range: DateRange): DateRange {
+  const len = range.end.getTime() - range.start.getTime();
+  return { start: new Date(range.start.getTime() - len), end: new Date(range.start.getTime()) };
+}
+
 /** Number of calendar days in a range. */
 export function rangeDays(range: DateRange): number {
   return Math.max(0, Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS));
