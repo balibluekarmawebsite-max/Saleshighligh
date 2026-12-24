@@ -142,7 +142,8 @@ model Property {
   exportHistory ExportHistory[]
 
   // Marketing Analytics module (raw VHP arrival-list facts)
-  arrivals Arrival[]
+  arrivals       Arrival[]
+  monthlyActuals MonthlyActual[]
 
   // Weekly Reports module (shares the same properties)
   weeklyReports        WeeklyReport[]
@@ -1561,6 +1562,38 @@ model WeeklyActual {
 
   @@unique([propertyId, year, month])
   @@map("weekly_actuals")
+}
+
+/// Monthly PMS actuals for the Marketing Analytics recap — one row per property
+/// × year × month, pulled INDEPENDENTLY of the weekly report's Section B
+/// (`WeeklyActual`) so historical years (2024, 2025, …) can be backfilled on
+/// demand via `POST /api/analytics/actuals` without touching the weekly module.
+/// These feed the Overview + Compare headline KPIs (occupancy / ADR / RevPAR /
+/// revenue / RN sold); the per-reservation breakdowns (channel mix, nationality,
+/// booking window, room types, day-of-week) stay computed from the `Arrival`
+/// list. Occupancy is a 0–1 FRACTION (e.g. 0.7742); every value column is
+/// nullable so "no data" stays blank (never a misleading 0). RevPAR is stored
+/// when the pull supplies it, otherwise derived (revenue ÷ available room-nights).
+model MonthlyActual {
+  id         String   @id @default(cuid())
+  propertyId String
+  year       Int
+  month      Int
+  rnSold     Int?
+  /// Occupancy as a 0–1 fraction (e.g. 0.7742), null when unset.
+  occupancy  Decimal? @db.Decimal(7, 4)
+  adr        Decimal? @db.Decimal(14, 2)
+  revpar     Decimal? @db.Decimal(14, 2)
+  revenue    Decimal? @db.Decimal(16, 2)
+  /// Free-text origin for audit, e.g. "vhp:yearly-forecast" or "manual".
+  source     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, year, month])
+  @@map("monthly_actuals")
 }
 
 /// Reference list of market segments (Section C). propertyId null = global.

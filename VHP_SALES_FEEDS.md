@@ -353,5 +353,88 @@ is also recorded in **Admin → Activity** as `analytics_arrivals_import`, and t
 
 ---
 
+## 7. Marketing Analytics — monthly PMS actuals (recap) — `POST /api/analytics/actuals`
+
+**Why:** the Marketing Analytics **recap** — the headline **Occupancy · ADR ·
+RevPAR · Revenue · RN sold** on the Overview page and the Compare-properties
+matrix — now reads **precise PMS monthly actuals** so it matches the weekly
+report, instead of being computed from the raw arrival list. (The arrival list
+under-counts room-nights and carries a higher average rate, so the two never
+agreed.) Everything else on `/analytics` — channel mix, nationality & geography,
+length of stay, booking window, room types, day-of-week — still comes from the
+raw arrivals of **§6**.
+
+This is a **dedicated** store (`MonthlyActual`), **separate** from the weekly
+report's Section B, so you can pull **any year (2024, 2025, 2026 …)**
+independently without touching the weekly module.
+
+**Dashboard section:** Analytics → Overview (KPI cards + Monthly performance) and
+Analytics → Compare properties.
+
+### Request
+
+```
+POST https://dashboard.bluekarmasecrets.com/api/analytics/actuals
+Authorization: Bearer <SALES_API_TOKEN | IMPORT_API_TOKEN>
+Content-Type: application/json
+
+{
+  "property": "BKDS",
+  "year": 2025,
+  "source": "vhp:yearly-forecast",
+  "months": [
+    { "month": 1, "rnSold": 432, "occupancy": 0.7742, "adr": 1676853, "revenue": 724400686 },
+    { "month": 2, "rnSold": 388, "occupancy": 0.73,   "adr": 1710000, "revenue": 663480000 }
+  ]
+}
+```
+
+| Field | Meaning |
+| ----- | ------- |
+| `property` | `BKDS` / `BKDU` / `BKV`. |
+| `year` | The calendar year these months belong to (2000–2100). |
+| `months[].month` | Month number `1`–`12`. |
+| `months[].rnSold` | Room-nights sold that month (integer). The source of truth for occupancy: occupancy = `rnSold ÷ (rooms × days-in-month)`. |
+| `months[].occupancy` | **Optional.** A `0–1` fraction (`0.7742`) **or** a percent (`77.42`) — both accepted. If omitted it's derived from `rnSold`. |
+| `months[].adr` | **Optional.** Average room rate, IDR. Derived from `revenue ÷ rnSold` if omitted. |
+| `months[].revenue` | Room revenue that month, IDR (separators like `"724,400,686"` are accepted). |
+| `months[].revpar` | **Optional** — derived (`revenue ÷ available room-nights`) if omitted. |
+| `source` | Optional label, for the audit log. |
+
+These are exactly the Section B figures (RN SOLD · OCCUPANCY · ARR · REVENUE)
+from the weekly report's *YTD Actual & Forecast* table, one row per month.
+
+**Behaviour:** **merge-upsert** on (property, year, month) — only the months you
+send are written, so a partial-year push never wipes other months; re-sending a
+month overwrites it. Records an `analytics_actuals_import` audit row (Admin →
+Activity).
+
+### Fallback (so nothing is ever blank)
+
+For a given (property, year) the recap reads, in order: **(1)** these dedicated
+monthly actuals; **(2)** if that year hasn't been pulled here yet, the weekly
+report's Section B actuals for the year; **(3)** if neither exists (or for a
+custom day range, which monthly data can't slice), the raw arrival-list
+computation — the Overview/Compare caption then reads *"from arrival list"*
+instead of *"from PMS actuals"*. So 2026 works immediately from Section B, and
+2024/2025 become precise as soon as you pull them here.
+
+### How to pull
+1. Open VHP's yearly forecast / room-production report for `property` and the
+   target `year` (the same figures the weekly report Section B uses).
+2. Read each month's **RN sold, occupancy, ARR, revenue**.
+3. POST the `months[]` array. Pull once per (property, year); re-send to refresh.
+
+### Verify
+```
+curl -H "Authorization: Bearer <token>" \
+  "https://dashboard.bluekarmasecrets.com/api/analytics/actuals"
+```
+Returns `{ ok, total, byPropertyYear:[{property,year,months}] }`. Then open
+**Analytics → Overview** for that property/month — the KPI cards and caption flip
+to *"headline from PMS actuals"* and match the weekly report.
+
+---
+
 _More sections (Booking Pace & Forecast) will follow the same pattern as they're
 wired up._

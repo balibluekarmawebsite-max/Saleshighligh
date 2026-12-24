@@ -13,6 +13,7 @@ import {
   loadForFilter,
   parseAnalyticsFilter,
 } from "@/lib/analytics/data";
+import { loadCompareActuals } from "@/lib/analytics/actuals-data";
 import { PROPERTY_BY_CODE, type PropertyCode } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export default async function AnalyticsComparePage({
   // Comparison is inherently cross-property: always load all three, but respect
   // the selected period (year / month / custom range). The property switcher
   // only drives which column is highlighted.
-  const { records, range } = await loadForFilter({ ...filter, property: "GROUP" });
+  const { records, range, presentYears } = await loadForFilter({ ...filter, property: "GROUP" });
 
   if (records.length === 0) {
     return (
@@ -43,20 +44,32 @@ export default async function AnalyticsComparePage({
   const perf = codes.map((code) => performance(records, range, code));
   const group = performance(records, range, undefined);
 
+  // Performance rows (occupancy / ADR / RevPAR / revenue / RN) prefer the precise
+  // PMS actuals per property, falling back to the arrival-list figure where a
+  // property has no PMS data for the period. Arrivals (reservation count) has no
+  // PMS equivalent, so it always reads from the arrival list.
+  const actuals = await loadCompareActuals(filter, presentYears);
+  const cur = codes.map((code, i) => {
+    const a = actuals.byCode[code];
+    return a?.hasData ? a : perf[i]!;
+  });
+  const curGroup = actuals.group?.hasData ? actuals.group : group;
+  const usePms = actuals.available;
+
   const metrics: CompareMetricRow[] = [
-    { label: "Occupancy", format: "ratio", perProperty: perf.map((p) => p.occupancy), group: group.occupancy },
-    { label: "ADR", format: "idr", perProperty: perf.map((p) => p.adr), group: group.adr },
-    { label: "RevPAR", format: "idr", perProperty: perf.map((p) => p.revpar), group: group.revpar },
-    { label: "Room revenue", format: "idr", perProperty: perf.map((p) => p.roomRevenue), group: group.roomRevenue },
+    { label: "Occupancy", format: "ratio", perProperty: cur.map((p) => p.occupancy), group: curGroup.occupancy },
+    { label: "ADR", format: "idr", perProperty: cur.map((p) => p.adr), group: curGroup.adr },
+    { label: "RevPAR", format: "idr", perProperty: cur.map((p) => p.revpar), group: curGroup.revpar },
+    { label: "Room revenue", format: "idr", perProperty: cur.map((p) => p.roomRevenue), group: curGroup.roomRevenue },
     { label: "Arrivals", format: "number", perProperty: perf.map((p) => p.arrivals), group: group.arrivals },
-    { label: "Room-nights", format: "number", perProperty: perf.map((p) => p.roomNights), group: group.roomNights },
+    { label: "Room-nights", format: "number", perProperty: cur.map((p) => p.roomNights), group: curGroup.roomNights },
   ];
 
-  const occBars = perf.map((p, i) => ({
+  const occBars = cur.map((p, i) => ({
     label: codes[i]!,
     value: p.occupancy != null ? p.occupancy * 100 : 0,
   }));
-  const revparBars = perf.map((p, i) => ({ label: codes[i]!, value: p.revpar ?? 0 }));
+  const revparBars = cur.map((p, i) => ({ label: codes[i]!, value: p.revpar ?? 0 }));
 
   // Channel-mix share % by property. channelMix drops zero-arrival channels, so
   // per-property arrays can differ in length/order from the group's. Key each
@@ -79,6 +92,7 @@ export default async function AnalyticsComparePage({
       <p className="text-sm text-muted-foreground">
         All properties compared · {filterRangeLabel(filter)}
         {highlightCode ? ` · ${PROPERTY_BY_CODE[highlightCode].name} highlighted` : ""}
+        {` · performance from ${usePms ? "PMS actuals" : "arrival list"}`}
       </p>
 
       <SectionCard
