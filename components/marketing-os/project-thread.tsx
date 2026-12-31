@@ -149,6 +149,7 @@ export function ProjectThread({ projectId }: { projectId: string }) {
   const [posting, setPosting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // Composer attachments — collected before the message is posted, then uploaded
   // against the new comment.
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -176,6 +177,7 @@ export function ProjectThread({ projectId }: { projectId: string }) {
     if (!text && !hasAtt) return;
     setPosting(true);
     setMsg(null);
+    setNotice(null);
     void (async () => {
       try {
         const r = await addProjectCommentAction({
@@ -208,8 +210,11 @@ export function ProjectThread({ projectId }: { projectId: string }) {
           const lr = await addProjectAttachment(fd);
           if (!lr.ok) attachErr = true;
         }
-        // Email the owner + assigned team (author excluded). Best-effort.
-        await notifyProjectCommentAction(commentId).catch(() => {});
+        // Email the owner + assigned team (author excluded). Best-effort — the
+        // outcome is surfaced to the user but never blocks the post.
+        const notifyRes = await notifyProjectCommentAction(commentId).catch(
+          () => null,
+        );
         setBody("");
         setPendingFiles([]);
         setPendingLinks([]);
@@ -219,6 +224,15 @@ export function ProjectThread({ projectId }: { projectId: string }) {
         setMsg(
           attachErr ? "Message posted, but some attachments failed." : null,
         );
+        if (notifyRes) {
+          setNotice(
+            notifyRes.sent > 0
+              ? `Posted · emailed ${notifyRes.sent} ${notifyRes.sent === 1 ? "person" : "people"}.`
+              : `Posted · ${notifyRes.message ?? "no one was emailed."}`,
+          );
+        } else {
+          setNotice("Posted · could not send email notifications.");
+        }
         await load();
       } finally {
         setPosting(false);
@@ -540,6 +554,9 @@ export function ProjectThread({ projectId }: { projectId: string }) {
               <span className="text-[11px] text-variance-negative">{msg}</span>
             )}
           </div>
+          {notice && (
+            <p className="text-[11px] text-muted-foreground">{notice}</p>
+          )}
           <p className="text-[10px] text-muted-foreground">
             Attach images, PDF, Excel, Word, CSV or a link (max 20 MB each). The
             project owner and assigned team are emailed when you post.
