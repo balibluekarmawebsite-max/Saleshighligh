@@ -9,6 +9,7 @@ import {
   deleteProjectAttachmentAction,
   deleteProjectCommentAction,
   getProjectThreadAction,
+  notifyProjectCommentAction,
 } from "@/app/marketing-os/projects/thread-actions";
 import type {
   ProjectAttachmentRow,
@@ -148,6 +149,17 @@ export function ProjectThread({ projectId }: { projectId: string }) {
   const [posting, setPosting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // Composer attachments — collected before the message is posted, then uploaded
+  // against the new comment.
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingLinks, setPendingLinks] = useState<
+    { url: string; name: string }[]
+  >([]);
+  const [composerLink, setComposerLink] = useState(false);
+  const [composerUrl, setComposerUrl] = useState("");
+  const [composerLabel, setComposerLabel] = useState("");
+  const composerFileRef = useRef<HTMLInputElement>(null);
+  const pendingCount = pendingFiles.length + pendingLinks.length;
 
   const load = useCallback(async () => {
     const r = await getProjectThreadAction(projectId);
@@ -160,18 +172,54 @@ export function ProjectThread({ projectId }: { projectId: string }) {
 
   function postComment() {
     const text = body.trim();
-    if (!text) return;
+    const hasAtt = pendingFiles.length + pendingLinks.length > 0;
+    if (!text && !hasAtt) return;
     setPosting(true);
     setMsg(null);
     void (async () => {
       try {
-        const r = await addProjectCommentAction({ projectId, body: text });
-        if (r.ok) {
-          setBody("");
-          await load();
-        } else {
+        const r = await addProjectCommentAction({
+          projectId,
+          body: text,
+          hasAttachments: hasAtt,
+        });
+        if (!r.ok || !r.id) {
           setMsg(r.message ?? "Could not post.");
+          return;
         }
+        const commentId = r.id;
+        let attachErr = false;
+        for (const file of pendingFiles) {
+          const fd = new FormData();
+          fd.set("projectId", projectId);
+          fd.set("commentId", commentId);
+          fd.set("kind", "FILE");
+          fd.set("file", file);
+          const fr = await addProjectAttachment(fd);
+          if (!fr.ok) attachErr = true;
+        }
+        for (const l of pendingLinks) {
+          const fd = new FormData();
+          fd.set("projectId", projectId);
+          fd.set("commentId", commentId);
+          fd.set("kind", "LINK");
+          fd.set("url", l.url);
+          fd.set("name", l.name);
+          const lr = await addProjectAttachment(fd);
+          if (!lr.ok) attachErr = true;
+        }
+        // Email the owner + assigned team (author excluded). Best-effort.
+        await notifyProjectCommentAction(commentId).catch(() => {});
+        setBody("");
+        setPendingFiles([]);
+        setPendingLinks([]);
+        setComposerLink(false);
+        setComposerUrl("");
+        setComposerLabel("");
+        setMsg(
+          attachErr ? "Message posted, but some attachments failed." : null,
+        );
+        await load();
       } finally {
         setPosting(false);
       }
@@ -361,19 +409,141 @@ export function ProjectThread({ projectId }: { projectId: string }) {
             placeholder="Write a message…  (⌘/Ctrl + Enter to send)"
             className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
           />
-          <div className="flex items-center gap-2">
+
+          {/* Pending attachments for this message */}
+          {pendingCount > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {pendingFiles.map((f, i) => (
+                <span
+                  key={`f-${i}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background/50 px-2 py-1 text-[11px]"
+                >
+                  <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  <span className="max-w-[180px] truncate">{f.name}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingFiles((p) => p.filter((_, j) => j !== i))
+                    }
+                    disabled={posting}
+                    className="text-variance-negative hover:opacity-80 disabled:opacity-50"
+                    aria-label="Remove file"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+              {pendingLinks.map((l, i) => (
+                <span
+                  key={`l-${i}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background/50 px-2 py-1 text-[11px]"
+                >
+                  <Link2 className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  <span className="max-w-[180px] truncate text-brand-teal">
+                    {l.name || l.url}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingLinks((p) => p.filter((_, j) => j !== i))
+                    }
+                    disabled={posting}
+                    className="text-variance-negative hover:opacity-80 disabled:opacity-50"
+                    aria-label="Remove link"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Link entry */}
+          {composerLink && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                value={composerUrl}
+                onChange={(e) => setComposerUrl(e.target.value)}
+                placeholder="https://…"
+                className="w-48 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+              />
+              <input
+                value={composerLabel}
+                onChange={(e) => setComposerLabel(e.target.value)}
+                placeholder="Label (optional)"
+                className="w-32 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-brand-teal focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const u = composerUrl.trim();
+                  if (!/^https?:\/\/.+/i.test(u)) return;
+                  setPendingLinks((p) => [
+                    ...p,
+                    {
+                      url: u,
+                      name:
+                        composerLabel.trim() ||
+                        u.replace(/^https?:\/\//i, "").slice(0, 60),
+                    },
+                  ]);
+                  setComposerUrl("");
+                  setComposerLabel("");
+                  setComposerLink(false);
+                }}
+                className="rounded-md border border-brand-teal px-2 py-1 text-[11px] font-medium text-brand-teal hover:bg-brand-teal/10"
+              >
+                Add link
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={postComment}
-              disabled={posting || !body.trim()}
+              disabled={posting || (!body.trim() && pendingCount === 0)}
               className="inline-flex items-center gap-1.5 rounded-md bg-brand-teal px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-teal/90 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" /> {posting ? "Posting…" : "Post"}
+            </button>
+            <input
+              ref={composerFileRef}
+              type="file"
+              multiple
+              accept="image/*,application/pdf,.xlsx,.xls,.doc,.docx,.ppt,.pptx,.csv,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length)
+                  setPendingFiles((p) => [...p, ...files]);
+                if (composerFileRef.current) composerFileRef.current.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => composerFileRef.current?.click()}
+              disabled={posting}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1.5 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              <Paperclip className="h-3 w-3" /> Attach
+            </button>
+            <button
+              type="button"
+              onClick={() => setComposerLink((v) => !v)}
+              disabled={posting}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1.5 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              <Link2 className="h-3 w-3" /> Link
             </button>
             {msg && (
               <span className="text-[11px] text-variance-negative">{msg}</span>
             )}
           </div>
+          <p className="text-[10px] text-muted-foreground">
+            Attach images, PDF, Excel, Word, CSV or a link (max 20 MB each). The
+            project owner and assigned team are emailed when you post.
+          </p>
         </div>
       </div>
     </div>

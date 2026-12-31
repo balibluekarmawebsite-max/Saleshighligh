@@ -42,12 +42,16 @@ export interface ThreadSaveResult {
 export async function addProjectCommentAction(input: {
   projectId: string;
   body: string;
+  /** True when the client will attach files/links to this message next; lets a
+   *  message be posted with attachments but no text. */
+  hasAttachments?: boolean;
 }): Promise<ThreadSaveResult> {
   const user = await me();
   if (!user) return { ok: false, message: "No access to Marketing OS." };
   const body = String(input.body ?? "").trim();
   if (!input.projectId) return { ok: false, message: "Missing project id." };
-  if (!body) return { ok: false, message: "Write a message first." };
+  if (!body && !input.hasAttachments)
+    return { ok: false, message: "Write a message or attach a file first." };
   const c = await prisma.projectComment.create({
     data: { projectId: input.projectId, author: displayName(user), body },
     select: { id: true },
@@ -55,6 +59,29 @@ export async function addProjectCommentAction(input: {
   await logAudit("mos_project_comment", input.projectId, {}).catch(() => {});
   revalidatePath("/marketing-os/projects");
   return { ok: true, id: c.id };
+}
+
+/**
+ * Email the project owner + assigned team that a new message was posted (author
+ * excluded). Called by the composer once the message and any attachments are
+ * saved, so the email includes attachment links. Best-effort: a mail failure
+ * never undoes the post.
+ */
+export async function notifyProjectCommentAction(
+  commentId: string,
+): Promise<{ ok: boolean; sent: number; message?: string }> {
+  const user = await me();
+  if (!user) return { ok: false, sent: 0, message: "No access to Marketing OS." };
+  if (!commentId) return { ok: false, sent: 0, message: "Missing message id." };
+  const { sendNewCommentEmail } = await import(
+    "@/lib/marketing-os/project-notify"
+  );
+  const r = await sendNewCommentEmail(commentId, { excludeEmail: user.email });
+  if (r.sent > 0)
+    await logAudit("mos_project_comment_notify", r.projectId ?? commentId, {
+      sent: r.sent,
+    }).catch(() => {});
+  return { ok: r.ok, sent: r.sent, message: r.message };
 }
 
 export async function deleteProjectCommentAction(

@@ -269,3 +269,137 @@ export async function sendNewProjectEmail(
         : "Could not send the assignment emails.",
   };
 }
+
+export interface CommentEmailResult {
+  ok: boolean;
+  sent: number;
+  message: string;
+  projectId: string | null;
+}
+
+/**
+ * Email the project's owner + assigned team that a new conversation message was
+ * posted. The author is excluded (pass their email in `excludeEmail`). Sends a
+ * single branded message to all recipients and is best-effort — the caller never
+ * blocks the post on it. Any attachments on the message are listed with links.
+ */
+export async function sendNewCommentEmail(
+  commentId: string,
+  opts: { excludeEmail?: string | null } = {},
+): Promise<CommentEmailResult> {
+  if (!isSmtpConfigured())
+    return {
+      ok: false,
+      sent: 0,
+      message: "Email is not configured on the server (SMTP settings missing).",
+      projectId: null,
+    };
+
+  const c = await prisma.projectComment.findUnique({
+    where: { id: commentId },
+    include: {
+      attachments: { orderBy: { createdAt: "asc" } },
+      project: {
+        select: { id: true, name: true, owner: true, assigneeIds: true },
+      },
+    },
+  });
+  if (!c)
+    return { ok: false, sent: 0, message: "Message not found.", projectId: null };
+  const p = c.project;
+
+  // Recipients = owner's email + each assignee's email, de-duplicated
+  // case-insensitively, with the author removed.
+  const byLower = new Map<string, string>();
+  const add = (e: string | null | undefined) => {
+    const v = (e ?? "").trim();
+    if (v) byLower.set(v.toLowerCase(), v);
+  };
+  add(await resolveOwnerEmail(p.owner));
+  if (p.assigneeIds.length > 0) {
+    const users = await prisma.user.findMany({
+      where: { id: { in: p.assigneeIds }, email: { not: null } },
+      select: { email: true },
+    });
+    for (const u of users) add(u.email);
+  }
+  const ex = (opts.excludeEmail ?? "").trim().toLowerCase();
+  if (ex) byLower.delete(ex);
+  const recipients = [...byLower.values()];
+  if (recipients.length === 0)
+    return {
+      ok: true,
+      sent: 0,
+      message: "No owner or assignee emails to notify.",
+      projectId: p.id,
+    };
+
+  const base = appBaseUrl();
+  const link = base ? `${base}/marketing-os/projects` : "";
+  const body = c.body.trim();
+  const when = c.createdAt.toISOString().slice(0, 16).replace("T", " ");
+  const atts = c.attachments;
+  const placeholder = "(no text — see attachments)";
+
+  const text = [
+    `${c.author} posted a new message on "${p.name}":`,
+    ``,
+    body || placeholder,
+    ...(atts.length > 0
+      ? ["", "Attachments:", ...atts.map((a) => `  • ${a.name} — ${a.url}`)]
+      : []),
+    link ? `\nOpen the conversation: ${link}` : ``,
+  ]
+    .filter((l) => l !== "")
+    .join("\n");
+
+  const attHtml =
+    atts.length > 0
+      ? `<div style="margin-top:14px"><span style="color:#64748b;font-size:13px">Attachments</span><ul style="margin:6px 0 0;padding-left:18px">${atts
+          .map(
+            (a) =>
+              `<li style="margin:2px 0"><a href="${escapeHtml(a.url)}" style="color:#0F4C5C">${escapeHtml(a.name)}</a></li>`,
+          )
+          .join("")}</ul></div>`
+      : "";
+
+  const subject = `New message · ${p.name}`;
+  const html = `
+  <div style="background:#f1f5f9;padding:24px;font-family:Arial,Helvetica,sans-serif">
+    <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0">
+      <div style="background:#0F4C5C;padding:18px 28px">
+        <p style="margin:0;color:#ffffff;font-size:13px;letter-spacing:.08em;text-transform:uppercase">Blue Karma · Marketing Project Board</p>
+        <p style="margin:4px 0 0;color:#C9A227;font-size:18px;font-weight:700">New message</p>
+      </div>
+      <div style="padding:24px 28px">
+        <p style="margin:0 0 4px;color:#0f172a"><strong>${escapeHtml(c.author)}</strong> posted on</p>
+        <h2 style="margin:0 0 12px;color:#0F4C5C;font-size:20px">${escapeHtml(p.name)}</h2>
+        <div style="padding:12px 14px;background:#f8fafc;border-left:3px solid #C9A227;border-radius:4px;color:#0f172a;white-space:pre-wrap">${body ? escapeHtml(body) : `<em style="color:#64748b">${placeholder}</em>`}</div>
+        <p style="margin:8px 0 0;color:#94a3b8;font-size:12px">${escapeHtml(when)} UTC</p>
+        ${attHtml}
+        ${link ? `<p style="margin:24px 0 0"><a href="${link}" style="background:#C9A227;color:#0F4C5C;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:700;display:inline-block">Open the conversation</a></p>` : ""}
+      </div>
+      <div style="padding:14px 28px;background:#f8fafc;border-top:1px solid #e2e8f0">
+        <p style="margin:0;color:#94a3b8;font-size:12px">You're receiving this because you own or are assigned to this project.</p>
+      </div>
+    </div>
+  </div>`;
+
+  try {
+    await sendMail({ to: recipients, subject, html, text });
+  } catch (e) {
+    return {
+      ok: false,
+      sent: 0,
+      message:
+        e instanceof Error ? `Could not send: ${e.message}` : "Could not send.",
+      projectId: p.id,
+    };
+  }
+  return {
+    ok: true,
+    sent: recipients.length,
+    message: `Notified ${recipients.length} ${recipients.length === 1 ? "person" : "people"}.`,
+    projectId: p.id,
+  };
+}
